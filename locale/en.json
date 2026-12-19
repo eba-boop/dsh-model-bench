@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Channel model bench",
+    "description": "Runs real requests against every connected provider and model: time to first token, output throughput, prefix caching, reasoning efforts, structured output, sandboxed code execution, long-context recall and stability. Scores are reported per axis and exportable."
+  }
+}

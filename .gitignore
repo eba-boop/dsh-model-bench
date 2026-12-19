@@ -1,0 +1,2 @@
+# Test fixtures use a fake LLM (no network, no real profile).
+test/

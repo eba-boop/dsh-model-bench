@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-label="渠道模型评测">
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#101521"/>
+  <path d="M12 44a20 20 0 0 1 40 0" fill="none" stroke="#2f6df6" stroke-width="4" stroke-linecap="round"/>
+  <path d="M12 44a20 20 0 0 1 8.6-16.4" fill="none" stroke="#22c55e" stroke-width="4" stroke-linecap="round"/>
+  <path d="M43.4 27.6A20 20 0 0 1 52 44" fill="none" stroke="#f59e0b" stroke-width="4" stroke-linecap="round"/>
+  <path d="M32 44 42 31" fill="none" stroke="#e8ecf5" stroke-width="3.4" stroke-linecap="round"/>
+  <circle cx="32" cy="44" r="3.6" fill="#e8ecf5"/>
+  <g fill="#9fb4d8">
+    <rect x="14" y="50" width="6" height="6" rx="1.6"/>
+    <rect x="23" y="49" width="6" height="7" rx="1.6"/>
+    <rect x="32" y="51" width="6" height="5" rx="1.6"/>
+    <rect x="41" y="48" width="6" height="8" rx="1.6"/>
+  </g>
+</svg>
