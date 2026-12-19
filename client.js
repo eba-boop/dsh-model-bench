@@ -27,11 +27,12 @@ window.__ModuleLoader__.load({
       history: '历史记录', historyEmpty: '还没有评测记录。', historyLoad: '载入', historyDelete: '删除', historyExport: '导出 JSON', historyExportCsv: '导出 CSV', historyAt: '开始于', historyFinished: '结束于', refreshHistory: '刷新',
       resultTitle: '评测结果', runId: '运行', sortBy: '排序', sortOverall: '综合分', sortPerf: '输出吞吐', sortTtft: '首字延迟', sortCapability: '能力分', sortStability: '稳定性',
       colTarget: '渠道 / 模型', colGrade: '等级', colOverall: '综合', colCapability: '能力', colSpeed: '速度', colStability: '稳定性', colTtft: '首字延迟 S / M / L', colTps: '输出吞吐', colCache: '前缀缓存', colBurst: '突发 4 路',
-      unitMs: 'ms', unitTps: 'tok/s', cacheHit: '命中', cacheMiss: '未命中', cacheUnknown: '无数据', na: '—', scopeNote: '综合 = 50% 能力 + 25% 速度排名 + 25% 稳定性；速度分是在本轮已评测目标内的相对排名。样本量小，只用于横向参考。',
+      unitMs: 'ms', unitTps: 'tok/s', cacheHit: '命中', cacheMiss: '未命中', cacheUnknown: '无数据', na: '—', scopeNote: '综合 = 50% 能力 + 25% 速度分 + 25% 稳定性（缺席维度按剩余权重归一）；速度分是相对历史同口径记录（最近 20 次已完成运行）的百分位，同一模型单测与同轮实测得分一致；历史池不足 {min} 个样本时速度分留空、综合分由其余维度归一。', speedPoolNote: '速度对比池：{runs} 次历史运行 / 吞吐 {tps} 个样本 / 首字延迟 {ttft} 个样本（同探针口径、同档位；至少 {min} 个才计分）',
       detailTitle: '目标详情', closeDetail: '关闭', tabsOverview: '总览', tabsPerf: '性能探针', tabsCapability: '能力探针', tabsStability: '稳定性探针', tabsIssues: '异常与说明',
       ttftShort: 'TTFT', decodeTps: '生成吞吐', decodeToks: '生成 tokens', prefillInput: '输入 tokens（S/M/L）', worstGap: '生成中最大分片间隔', cacheWrite: '首次缓存写入', cacheRead: '后续缓存读取', burstDetail: '并发分片',
       group: '分组', caseCol: '用例', scoreCol: '得分', noteCol: '判定说明', timeCol: '耗时', tokensCol: 'tokens（入/出）', outputCol: '模型输出（截取）', reasoningCol: '推理字符数', finishCol: '收尾', noProbes: '该套件未运行。', skipped: '跳过：{reason}', truncated: '…（还有 {n} 字符未显示）', showMore: '展开全文', showLess: '收起',
-      perfContext: '首字延迟为首个文本/推理/工具分片到达时刻；S/M/L 对应约 1.2K / 12K / 60K 字符的固定背景材料，同一 seed 可复现。', capabilityContext: '能力用例逐条确定性判分（0–1），代码在 node:vm 无网络沙箱内跑真实断言。', stabilityContext: '稳定性 = 成功率 60% + JSON 精确率 25% + 优雅收尾 15%。',
+      perfContext: '首字延迟为首个文本/推理/工具分片到达时刻；S/M/L 对应约 1K / 6K / 24K 字符的固定背景材料（约 0.3K / 1.1K / 4.3K tokens），同一 seed 可复现；decode 与 burst 输出约 150-300 tokens。', capabilityContext: '能力用例逐条确定性判分（0–1），代码在 node:vm 隔离沙箱内跑真实断言（无字符串/WASM 动态编译，不注入宿主对象）。', stabilityContext: '稳定性 = 成功率 60% + JSON 精确率 25% + 优雅收尾 15%（权重缺席时归一；跳过的探针不计入；总分限制在 0–100）。',
+      speedPoolShort: '历史池 {runs} 次 · 同口径',
       noRunYet: '选择目标后点击「开始评测」。', loadRun: '正在读取运行记录…', dataDir: '运行记录目录',
     };
 
@@ -50,11 +51,12 @@ window.__ModuleLoader__.load({
       history: 'History', historyEmpty: 'No runs yet.', historyLoad: 'Load', historyDelete: 'Delete', historyExport: 'Export JSON', historyExportCsv: 'Export CSV', historyAt: 'Started', historyFinished: 'Finished', refreshHistory: 'Refresh',
       resultTitle: 'Results', runId: 'Run', sortBy: 'Sort', sortOverall: 'Overall', sortPerf: 'Throughput', sortTtft: 'First token', sortCapability: 'Capability', sortStability: 'Stability',
       colTarget: 'Channel / model', colGrade: 'Grade', colOverall: 'Overall', colCapability: 'Capability', colSpeed: 'Speed', colStability: 'Stability', colTtft: 'TTFT S / M / L', colTps: 'Throughput', colCache: 'Prefix cache', colBurst: 'Burst x4',
-      unitMs: 'ms', unitTps: 'tok/s', cacheHit: 'hit', cacheMiss: 'none', cacheUnknown: 'no data', na: '—', scopeNote: 'Overall = 50% capability + 25% relative speed rank + 25% stability. Speed is relative within this run. Small sample: directional only.',
+      unitMs: 'ms', unitTps: 'tok/s', cacheHit: 'hit', cacheMiss: 'none', cacheUnknown: 'no data', na: '—', scopeNote: 'Overall = 50% capability + 25% speed + 25% stability (missing axes are renormalized). Speed is a percentile against the historical same-profile pool (last 20 completed runs), so a model scores the same alone or in a mixed run; with fewer than {min} pool samples speed is omitted and overall renormalizes.', speedPoolNote: 'Speed pool: {runs} historical runs / {tps} throughput samples / {ttft} TTFT samples (same probe sizes and effort; needs {min}+ samples)',
       detailTitle: 'Target detail', closeDetail: 'Close', tabsOverview: 'Overview', tabsPerf: 'Perf probes', tabsCapability: 'Capability probes', tabsStability: 'Stability probes', tabsIssues: 'Issues & notes',
       ttftShort: 'TTFT', decodeTps: 'Decode throughput', decodeToks: 'Decode tokens', prefillInput: 'Input tokens (S/M/L)', worstGap: 'Largest stream gap', cacheWrite: 'First cache write', cacheRead: 'Later cache read', burstDetail: 'Concurrent probes',
       group: 'Group', caseCol: 'Case', scoreCol: 'Score', noteCol: 'Verdict', timeCol: 'Time', tokensCol: 'tokens (in/out)', outputCol: 'Model output (excerpt)', reasoningCol: 'Reasoning chars', finishCol: 'Finish', noProbes: 'This suite did not run.', skipped: 'Skipped: {reason}', truncated: '… ({n} more chars not shown)', showMore: 'Show all', showLess: 'Collapse',
-      perfContext: 'TTFT is the time until the first text/reasoning/tool chunk. S/M/L are fixed backgrounds of about 1.2K / 12K / 60K chars, reproducible from one seed.', capabilityContext: 'Each capability case is deterministically scored 0–1; code runs real assertions inside a network-less node:vm sandbox.', stabilityContext: 'Stability = success 60% + JSON exactness 25% + graceful finish 15%.',
+      perfContext: 'TTFT is the time until the first text/reasoning/tool chunk. S/M/L are fixed backgrounds of about 1K / 6K / 24K chars (~0.3K / 1.1K / 4.3K tokens), reproducible from one seed; decode and burst emit about 150-300 tokens.', capabilityContext: 'Each capability case is deterministically scored 0–1; code runs real assertions inside an isolated node:vm context (no string/WASM code generation, no host objects injected).', stabilityContext: 'Stability = success 60% + JSON exactness 25% + graceful finish 15% (weights renormalized when a probe is skipped; score clamped to 0–100).',
+      speedPoolShort: 'history pool {runs} runs, same profile',
       noRunYet: 'Pick targets, then start a benchmark.', loadRun: 'Loading run…', dataDir: 'Run data directory',
     };
 
@@ -572,10 +574,12 @@ window.__ModuleLoader__.load({
       useEffect(() => {
         if (!options) return;
         let n = 0;
-        const reps = Number(options.repeats) || 2, stab = Number(options.stabilityRepeats) || 6, burst = Number(options.burst ?? 4);
+        const reps = Number(options.repeats) || 2, stab = Number(options.stabilityRepeats) || 4, burst = Number(options.burst ?? 4);
+        // 估算的是"真实请求数"：burst 聚合为 1 个探针但会发出 burst 路请求，故按请求数计。
         if (suites.includes('perf')) n += 3 * reps + reps + (burst > 1 ? burst : 0);
         if (suites.includes('capability')) n += 23 + (options.vision === false ? -1 : 0);
-        if (suites.includes('stability')) n += stab + 3;
+        // 稳定性固定 3 个收尾探针 + 条件触发的 1 个档位校验探针。
+        if (suites.includes('stability')) n += stab + 4;
         setPlanned(n);
       }, [options, suites]);
 
@@ -631,10 +635,12 @@ window.__ModuleLoader__.load({
               h('div', { className: 'dmb-bar dmb-muted', style: { fontSize: 12 } },
                 h('span', null, t('progress', { done: doneCount, total })),
                 h('span', null, t('tokens', { in: run.counts?.tokensIn ?? 0, out: run.counts?.tokensOut ?? 0 })),
+                run.counts?.cacheReadTokens || run.counts?.cacheWriteTokens ? h('span', null, `cache read ${run.counts.cacheReadTokens ?? 0} / write ${run.counts.cacheWriteTokens ?? 0}`) : null,
                 h('span', null, t('elapsed', { sec: elapsed })))) : null,
             run.issues?.length ? h('div', { className: 'dmb-notice dmb-warn' }, run.issues.join(' · ')) : null,
             h(TargetTable, { t, run, selectedKey, onSelect: setSelectedKey, sortBy, setSortBy }),
-            h('p', { className: 'dmb-hint', style: { marginTop: 10 } }, t('scopeNote')),
+            h('p', { className: 'dmb-hint', style: { marginTop: 10 } }, t('scopeNote', { min: run.summary?.speedPool?.minSamples ?? 8 })),
+            run.summary?.speedPool ? h('p', { className: 'dmb-hint', style: { marginTop: 4 } }, t('speedPoolNote', { runs: run.summary.speedPool.runs ?? 0, tps: run.summary.speedPool.tpsSamples ?? 0, ttft: run.summary.speedPool.ttftSamples ?? 0, min: run.summary.speedPool.minSamples ?? 8 })) : null,
             h('div', { className: 'dmb-actions' }, h('button', { type: 'button', className: 'dmb-primary', onClick: () => { stopPolling(); setView('setup'); setStartError(null); } }, `← ${t('backToSetup')}`))),
           current ? h(TargetDetail, { key: current.key, t, target: current, onClose: () => setSelectedKey(null) }) : null);
       } else {
