@@ -6,7 +6,7 @@
  * 插件不读取也不保存任何 API Key，不写会话日志，评测记录只落在 <DSH_HOME>/model-bench。
  */
 import { RunStore, benchPaths, toCsv } from './lib/store.js';
-import { createRunner, resolveOptions } from './lib/run.js';
+import { createRunner, plannedProbes, plannedRequests, resolveOptions } from './lib/run.js';
 import { registerWeb } from './lib/web.js';
 import { registerTools } from './lib/tools.js';
 import { DEFAULT_OPTIONS } from './lib/bench.js';
@@ -87,6 +87,14 @@ export function apply(ctx, config) {
     settings: readSettings,
     saveSettings,
     toCsv,
+    // 与真实执行同一套公式：探针数（进度条分母）与请求数（按钮旁估算）分开计量，客户端不再自算。
+    planned(body = {}) {
+      const options = resolveOptions({ ...current.defaults, ...(body.options ?? {}) });
+      const targets = Math.max(1, Math.min(50, Math.round(Number(body.targets) || 1)));
+      const probes = plannedProbes(options);
+      const requests = plannedRequests(options);
+      return { probes, requests, targets, totalProbes: probes * targets, totalRequests: requests * targets, options };
+    },
   });
 
   // tools 是可选的：老版本宿主没有它时，页面和 HTTP 接口照常工作。

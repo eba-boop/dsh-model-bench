@@ -2,6 +2,21 @@
 
 针对评审意见做的修复与收紧，原有前后端功能保持不变。口径版本：`perfProfile = 2026-12-v2`。
 
+## 第二轮评审修复（同日）
+
+| # | 问题 | 修法 | 回归测试 |
+|---|---|---|---|
+| 1 | **effort 口径错位**：`run.js` 传给 `summarizeRun` 的是请求档位 `options.effort`，但 `target.effort` 记录的是解析后的实际档位；请求 `high` 而模型未声明时实际按 `default` 发出，却拿 `high` 档历史池（更慢）来比，速度虚高 | `summarizeRun` 改为按每个目标的实际档位 `target.effort ?? fallbackEffort ?? 'default'` 逐目标取池（`pools` 按实际档位分组、每组独立算 tps/TTFT 池与百分位）；旧历史 target 没有 `effort` 字段时退回该 run 的 `options.effort` 再退回 `default`。`run.js` 不再用 `options.effort` 决定池子，只把它当兜底传入 | `effort mismatch: requested high but actual effort default → pool must be default, not high`（构造 8 个慢 high + 8 个快 default 历史：旧行为把 default 实测算成 100 分，修复后正确对 default 池得并列中位 50 分；真按 high 发出时才对 high 池得 100；legacy 无 effort 的旧记录按 run 的 options.effort 归类） |
+| 2 | 历史池过滤靠完整 run 的 `perfProfile` / `effort`，每次汇总整载最近 20 个完整 run（含全部探针） | `toSummary` 增加 `perfProfile`（run 级）与 `target.effort`（目标级）；`run.js` 汇总直接 `store.list()` 读索引摘要，不再 `store.load()` 完整 run。`summarizeRun` 同时兼容完整 run 与摘要两种输入 | `history summaries without probes drive the pool; legacy index entries are upgraded`（4 次 run 写盘 → 索引条目无 probes、带 perfProfile 与 effort → 直接驱动速度池；再把索引改成无这两个字段的旧格式，重新构造 `RunStore` 自动补齐） |
+| 3 | 客户端预估请求数 `stab + 4` 与服务端 `plannedProbes` 的 `stab + 3` 差 1 | 把"探针数"与"真实请求数"拆成服务端两个函数：`plannedProbes`（进度条分母，+3）与 `plannedRequests`（按钮旁"预计 N 次请求"，含 burst 的 burst 路与条件档位校验 +4）；新增 `POST /plugins/model-bench/api/plan` 由服务端统一给出两个数，客户端删掉自算公式、只调 `/plan` | `plan: probe count and request count are separate and consistent with execution`（默认 39 探针 / 43 请求；只 perf 9/12；只 stability 7/8） |
+
+补充：
+
+- 同一轮多个目标实际档位不同（例如一个模型支持 `high`、另一个回落 `default`）时，`speedPool` 返回 `effort:'mixed'` 并在 `byEffort` 里分别列出各档位的池规模，结果页多一行说明。
+- 目标详情页标题下显示该目标实际生效的思考档位（`实际思考档位 default`），避免把请求档位当成实际档位看。
+- 为避免 `upgradeIndex` 与并发 `save()` 互相覆盖，构造时做一次全量补齐，`save()` 只补当前 run 那一条索引。
+- 排查用：在真实索引上确认 4 条 v2 运行已带 `perfProfile=2026-12-v2 / effort=default`，7 条旧运行被补成 `perfProfile:null`（自动排除出池）与目标 `effort` 字段。
+
 ## 正确性与安全
 
 | # | 问题 | 修法 | 回归测试 |

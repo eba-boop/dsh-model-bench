@@ -32,7 +32,7 @@ window.__ModuleLoader__.load({
       ttftShort: 'TTFT', decodeTps: '生成吞吐', decodeToks: '生成 tokens', prefillInput: '输入 tokens（S/M/L）', worstGap: '生成中最大分片间隔', cacheWrite: '首次缓存写入', cacheRead: '后续缓存读取', burstDetail: '并发分片',
       group: '分组', caseCol: '用例', scoreCol: '得分', noteCol: '判定说明', timeCol: '耗时', tokensCol: 'tokens（入/出）', outputCol: '模型输出（截取）', reasoningCol: '推理字符数', finishCol: '收尾', noProbes: '该套件未运行。', skipped: '跳过：{reason}', truncated: '…（还有 {n} 字符未显示）', showMore: '展开全文', showLess: '收起',
       perfContext: '首字延迟为首个文本/推理/工具分片到达时刻；S/M/L 对应约 1K / 6K / 24K 字符的固定背景材料（约 0.3K / 1.1K / 4.3K tokens），同一 seed 可复现；decode 与 burst 输出约 150-300 tokens。', capabilityContext: '能力用例逐条确定性判分（0–1），代码在 node:vm 隔离沙箱内跑真实断言（无字符串/WASM 动态编译，不注入宿主对象）。', stabilityContext: '稳定性 = 成功率 60% + JSON 精确率 25% + 优雅收尾 15%（权重缺席时归一；跳过的探针不计入；总分限制在 0–100）。',
-      speedPoolShort: '历史池 {runs} 次 · 同口径',
+      speedPoolShort: '历史池 {runs} 次 · 同口径', effectiveEffort: '实际思考档位', speedPoolMixed: '同一轮目标实际档位不同，各自取池：{detail}',
       noRunYet: '选择目标后点击「开始评测」。', loadRun: '正在读取运行记录…', dataDir: '运行记录目录',
     };
 
@@ -56,7 +56,7 @@ window.__ModuleLoader__.load({
       ttftShort: 'TTFT', decodeTps: 'Decode throughput', decodeToks: 'Decode tokens', prefillInput: 'Input tokens (S/M/L)', worstGap: 'Largest stream gap', cacheWrite: 'First cache write', cacheRead: 'Later cache read', burstDetail: 'Concurrent probes',
       group: 'Group', caseCol: 'Case', scoreCol: 'Score', noteCol: 'Verdict', timeCol: 'Time', tokensCol: 'tokens (in/out)', outputCol: 'Model output (excerpt)', reasoningCol: 'Reasoning chars', finishCol: 'Finish', noProbes: 'This suite did not run.', skipped: 'Skipped: {reason}', truncated: '… ({n} more chars not shown)', showMore: 'Show all', showLess: 'Collapse',
       perfContext: 'TTFT is the time until the first text/reasoning/tool chunk. S/M/L are fixed backgrounds of about 1K / 6K / 24K chars (~0.3K / 1.1K / 4.3K tokens), reproducible from one seed; decode and burst emit about 150-300 tokens.', capabilityContext: 'Each capability case is deterministically scored 0–1; code runs real assertions inside an isolated node:vm context (no string/WASM code generation, no host objects injected).', stabilityContext: 'Stability = success 60% + JSON exactness 25% + graceful finish 15% (weights renormalized when a probe is skipped; score clamped to 0–100).',
-      speedPoolShort: 'history pool {runs} runs, same profile',
+      speedPoolShort: 'history pool {runs} runs, same profile', effectiveEffort: 'Effective reasoning effort', speedPoolMixed: 'Targets used different effective efforts; separate pools: {detail}',
       noRunYet: 'Pick targets, then start a benchmark.', loadRun: 'Loading run…', dataDir: 'Run data directory',
     };
 
@@ -225,8 +225,6 @@ window.__ModuleLoader__.load({
         return next;
       });
       const toggleOne = (key) => setSelected((old) => { const next = new Set(old); if (next.has(key)) next.delete(key); else next.add(key); return next; });
-      const planned = props.planned ?? 0;
-      const requestTotal = planned * selected.size;
 
       return h('div', { className: 'dmb-card dmb-section' },
         h('div', { className: 'dmb-bar', style: { justifyContent: 'space-between' } },
@@ -393,10 +391,10 @@ window.__ModuleLoader__.load({
       const tabs = [['overview', t('tabsOverview')], ['perf', `${t('tabsPerf')} (${perfProbes.length})`], ['capability', `${t('tabsCapability')} (${probes.filter((p) => p.suite === 'capability').length})`], ['stability', `${t('tabsStability')} (${stabilityProbes.length})`], ['issues', t('tabsIssues')]];
       const issues = [...(target.issues ?? []), ...probes.filter((p) => p.ok === false).map((p) => `${p.label ?? p.case}: ${p.code ?? p.finish} ${p.error ?? ''}`)];
       return h('div', { className: 'dmb-card dmb-detail' },
-        h('div', { className: 'dmb-detail-head' },
-          h('div', null,
-            h('h3', { style: { margin: 0, fontSize: 15, fontWeight: 600 } }, target.label),
-            h('div', { className: 'dmb-sub', style: { margin: 0 } }, `${t('detailTitle')} · ${target.provider} / ${target.model}`)),
+          h('div', { className: 'dmb-detail-head' },
+            h('div', null,
+              h('h3', { style: { margin: 0, fontSize: 15, fontWeight: 600 } }, target.label),
+              h('div', { className: 'dmb-sub', style: { margin: 0 } }, `${t('detailTitle')} · ${target.provider} / ${target.model}${target.effort ? ` · ${t('effectiveEffort')} ${target.effort}` : ''}`)),
           h('div', { className: 'dmb-bar' },
             target.axes?.overall != null ? h('span', { className: 'dmb-pill' }, `${t('colOverall')} ${fmtScore(target.axes.overall)}`) : null,
             h(GradeBadge, { grade: target.grade }),
@@ -413,7 +411,7 @@ window.__ModuleLoader__.load({
             h('div', { className: 'dmb-stat' }, h('b', null, fmtMs(perf.worstGapMs)), h('span', null, t('worstGap'))),
             h('div', { className: 'dmb-stat' }, h('b', null, perf.cache?.effective ? t('cacheHit') : t('cacheMiss')), h('span', null, `${t('cacheWrite')} ${perf.cache?.firstCacheWrite ?? 0} · ${t('cacheRead')} ${perf.cache?.laterCacheRead ?? 0}`)),
             h('div', { className: 'dmb-stat' }, h('b', null, perf.burst ? `${fmtNum(perf.burst.tps)} ${t('unitTps')}` : '—'), h('span', null, `${t('colBurst')} · ${t('unitMs')} ${perf.burst ? fmtMs(perf.burst.ms) : '—'}`))),
-          h('p', { className: 'dmb-hint', style: { marginTop: 12 } }, t('scopeNote')),
+          h('p', { className: 'dmb-hint', style: { marginTop: 12 } }, t('scopeNote', { min: 8 })),
           target.capability?.groups ? h('div', { className: 'dmb-table-wrap' },
             h('table', null,
               h('thead', null, h('tr', null, h('th', null, t('group')), h('th', null, t('scoreCol')), h('th', null, 'n'))),
@@ -455,7 +453,7 @@ window.__ModuleLoader__.load({
       const [saveMessage, setSaveMessage] = useState(null);
       const [loadingRun, setLoadingRun] = useState(false);
       const [nowTick, setNowTick] = useState(Date.now());
-      const [planned, setPlanned] = useState(0);
+      const [planned, setPlanned] = useState(null);
       const pollRef = useRef(null);
       const mountedRef = useRef(true);
 
@@ -570,18 +568,17 @@ window.__ModuleLoader__.load({
       const setOption = (key, value) => setOptions((old) => ({ ...old, [key]: value }));
       const toggleSuite = (id) => setSuites((old) => (old.includes(id) ? (old.length === 1 ? old : old.filter((s) => s !== id)) : [...old, id]));
 
-      // 估算请求数：与 lib/run.js plannedProbes 相同的口径，只用于按钮提示。
+      // 预计请求数由服务端 /plan 给出（与真实执行同一套公式），客户端不再自算，避免口径漂移。
       useEffect(() => {
-        if (!options) return;
-        let n = 0;
-        const reps = Number(options.repeats) || 2, stab = Number(options.stabilityRepeats) || 4, burst = Number(options.burst ?? 4);
-        // 估算的是"真实请求数"：burst 聚合为 1 个探针但会发出 burst 路请求，故按请求数计。
-        if (suites.includes('perf')) n += 3 * reps + reps + (burst > 1 ? burst : 0);
-        if (suites.includes('capability')) n += 23 + (options.vision === false ? -1 : 0);
-        // 稳定性固定 3 个收尾探针 + 条件触发的 1 个档位校验探针。
-        if (suites.includes('stability')) n += stab + 4;
-        setPlanned(n);
-      }, [options, suites]);
+        if (!options) return undefined;
+        let alive = true;
+        const timer = setTimeout(() => {
+          api('/plan', { body: { options: { ...options, suites }, targets: Math.max(1, selected.size) } })
+            .then((value) => { if (alive) setPlanned(value); })
+            .catch(() => { if (alive) setPlanned(null); });
+        }, 150);
+        return () => { alive = false; clearTimeout(timer); };
+      }, [options, suites, selected.size]);
 
       const running = run?.status === 'running' || run?.status === 'cancelling';
       const total = run?.targets?.reduce((sum, x) => sum + (x.total ?? 0), 0) ?? 0;
@@ -641,6 +638,7 @@ window.__ModuleLoader__.load({
             h(TargetTable, { t, run, selectedKey, onSelect: setSelectedKey, sortBy, setSortBy }),
             h('p', { className: 'dmb-hint', style: { marginTop: 10 } }, t('scopeNote', { min: run.summary?.speedPool?.minSamples ?? 8 })),
             run.summary?.speedPool ? h('p', { className: 'dmb-hint', style: { marginTop: 4 } }, t('speedPoolNote', { runs: run.summary.speedPool.runs ?? 0, tps: run.summary.speedPool.tpsSamples ?? 0, ttft: run.summary.speedPool.ttftSamples ?? 0, min: run.summary.speedPool.minSamples ?? 8 })) : null,
+            run.summary?.speedPool?.byEffort ? h('p', { className: 'dmb-hint', style: { marginTop: 4 } }, t('speedPoolMixed', { detail: Object.entries(run.summary.speedPool.byEffort).map(([k, v]) => `${k}: ${v.tpsSamples}/${v.ttftSamples}`).join(' · ') })) : null,
             h('div', { className: 'dmb-actions' }, h('button', { type: 'button', className: 'dmb-primary', onClick: () => { stopPolling(); setView('setup'); setStartError(null); } }, `← ${t('backToSetup')}`))),
           current ? h(TargetDetail, { key: current.key, t, target: current, onClose: () => setSelectedKey(null) }) : null);
       } else {
@@ -650,7 +648,7 @@ window.__ModuleLoader__.load({
           h('div', { className: 'dmb-card dmb-section' },
             h('div', { className: 'dmb-actions', style: { marginTop: 0 } },
               h('button', { type: 'button', className: 'dmb-primary', disabled: !selected.size || starting || !options || running, onClick: start }, starting ? t('starting') : t('start')),
-              options ? h('span', { className: 'dmb-muted', style: { fontSize: 12 } }, t('budgetEstimate', { calls: planned, targets: selected.size, total: planned * selected.size })) : null,
+              options && planned ? h('span', { className: 'dmb-muted', style: { fontSize: 12 } }, t('budgetEstimate', { calls: planned.requests, targets: selected.size, total: planned.totalRequests })) : null,
               run && running ? h('button', { type: 'button', onClick: () => setView('results') }, t('viewResults')) : null),
             startError ? h('div', { className: 'dmb-notice dmb-err', role: 'alert' }, startError) : null,
             loadingRun ? h('div', { className: 'dmb-notice' }, t('loadRun')) : null,
