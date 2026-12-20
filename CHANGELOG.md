@@ -107,3 +107,17 @@
 - `client.js` 的请求数估算与后端一致：稳定性固定探针按 4 个计（3 收尾 + 1 条件档位校验），默认 `stabilityRepeats` 显示改为 4；结果页多显示缓存 token 汇总与速度对比池说明；说明文案更新为新尺寸与 `MIN_SPEED_POOL` 规则。
 - `lib/tools.js` 工具描述更新为"约 40 个探针、约 43 次请求"，并提示只关心能力时只传 `suites:["capability"]`。
 - 新增 `test/regressions.mjs`（21 条断言，离线假 LLM，含假超时/抛错/空回复故障注入），`test/fake-llm.mjs` 支持 `[[fault:timeout]] / [[fault:throw]] / [[fault:empty]]` 与 `stop` 参数模拟。
+
+## 第五轮：代码能力测试（同日）
+
+需求：加入代码能力测试，覆盖写代码、改代码，并做参数化断言（防背诵）、读代码预测输出、分档题库、debug 陷阱、组合题、测试先行题。
+
+- **新增 `lib/code-cases.js`**：代码用例从 4 题扩到 **10 题**（共 9 个沙箱题 + 1 个读代码题），由 `lib/cases.js` 的 `...codeCases(options)` 注入能力套件；`capabilityCases` 从 23 项变 29 项，每个代码题带 `difficulty: easy|mid|hard`。
+  - easy：`code-sumeven`（6 组随机断言，含空数组/全负偶数）。
+  - mid：`code-reverse-words`（6 组，随机词/空格数，含全空白串）、`code-fix`（`sumSquares` 空数组 bug，6 组含两个空数组）、`code-algo`（`top2`，小字母表制造并列，6 组）、**`code-fix-closure`**（新增：`makeCounters(n)` 的 `var i` 闭包陷阱，7 组）、**`code-compose-csv`**（新增：`parseCSV` → `sumColumn` 组合，12 组含末尾换行与随机列）、**`code-tdd-chunk`**（新增：测试先行，prompt 内嵌前 5 条 `__check` 断言、隐藏后 2 条，共 7 条）、**`code-trace`**（新增：读代码预测输出 3 小题，考 `var` 循环闭包 `3,3,3` / 箭头 `this` `5 undefined` / 隐式转换+默认排序 `3|52|1,10,2`，每行一题、`normAnswer` 去空白/引号/markdown 星号、容忍中文逗号，整题相等才计分，3 题各 1/3）。
+  - hard：**`code-lru`**（新增：`LRUCache` 类，7 组功能断言 = 固定 1 + 随机 6，用参考 Map 实现渲染期望输出；另有独立 400ms 沙箱的 **O(1) 性能断言**：容量 8000 × 60000 次操作，Map 实现 4–5ms 通过，数组 `indexOf/splice` 的 O(n) 实现约 350–400ms 会超时/失败，功能 7/8）、**`code-valid-parens`**（新增：`minRemovals`，固定 `())('` + 随机 6 组，7 组）。
+- **参数化断言（防背诵）**：`codeSeed` 经 `rngFor(seed, salt)`（FNV-1a 派生每个用例独立的 PRNG 流）生成所有随机断言；`resolveOptions` 增加 `codeSeed`（`normalizeCodeSeed`，1..2^32−1；未传时默认 `undefined`，直接调用 `capabilityCases` 时回落到 `CODE_DEFAULT_SEED = 20261220`）；`createRunner.start()` 在未指定时 `randomCodeSeed()` 写入 `run.options.codeSeed`，plan/run 用同一个种子。可用 `model_bench` 工具的新 `codeSeed` 参数或 `run.options.codeSeed` 复跑。
+- **难度标注传递**：`lib/suites/capability.js` 的 `plan()`/`run()` 把 `item.difficulty` 写入探针与计划项（`probe.difficulty`）；`caseMaxTokens` 保留用例自身 `maxTokens`（`code-lru` 800）。hard 题 `perfTest` 通过 `judge` 里第二次 `runCode(..., [item.perfTest], { timeoutMs: 400 })` 执行并计入总断言数。
+- **测试**：`test/regressions.mjs` 30 → **35 条**全过：分档/组合/TDD/读代码用例齐备与断言数、同 seed 可复现/跨 seed 不同、4 个种子上 9 个参考实现全部通过且硬编码常数 ≤1/6 且原闭包 bug 必失败、LRU O(1) 断言接受 Map 实现且拒绝 O(n) 数组实现、读代码题 1 / 2-3 / 0 分与 markdown 容忍；旧计划计数断言更新为 capability 29 探针。`smoke.mjs` ALL OK（`test/fake-llm.mjs` 补了 6 个代码题的参考回复；`code-trace` 回复三行结果）。
+- **真实复测**（`qwenwork/deepseek-flash`，suites=["capability"]，codeSeed=4152779856）：**29 探针 / 29 次请求**，能力 100，全部 10 个代码题满分——`code-sumeven` 6/6、`code-reverse-words` 6/6、`code-fix` 6/6、`code-algo` 6/6、`code-fix-closure` 7/7、`code-compose-csv` 12/12、`code-tdd-chunk` 7/7、`code-lru` 功能 7/7 + O(1) 通过、`code-valid-parens` 7/7、`code-trace` 三题全对。
+- **文档**：README 更新能力套件表（29 项）、参数表加 `codeSeed`、探针数 47/50，新增「代码能力测试（`lib/code-cases.js`）」一节（10 题表、防背诵说明、难度、读代码近零成本、测试先行说明）；`lib/tools.js` 描述与参数同步（47 探针/约 50 请求、`codeSeed`）；`client.js` 的 capability 提示文案同步。

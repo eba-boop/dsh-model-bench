@@ -50,6 +50,12 @@ export function benefit() {
     else if (first.includes('reverseWords')) reply = 'function reverseWords(s){return s.trim().split(/\\s+/).filter(Boolean).reverse().join(" ")}';
     else if (first.includes('sumSquares')) reply = 'function sumSquares(xs){return xs.reduce((a,x)=>a+x*x,0)}';
     else if (first.includes('top2')) reply = 'function top2(chars){const m=new Map();for(const c of chars)m.set(c,(m.get(c)||0)+1);return [...m.entries()].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0])).slice(0,2)}';
+    else if (first.includes('makeCounters')) reply = 'function makeCounters(n){var fns=[];for(var i=1;i<=n;i++){fns.push((function(k){return function(){return k*10}})(i))}return fns}';
+    else if (first.includes('parseCSV')) reply = 'function parseCSV(text){return text.split("\\n").filter(function(l){return l.trim()!==""}).map(function(l){return l.split(",")})}\nfunction sumColumn(text,col){return parseCSV(text).reduce(function(a,row){return a+Number(row[col])},0)}';
+    else if (first.includes('函数 chunk')) reply = 'function chunk(arr,size){var out=[];for(var i=0;i<arr.length;i+=size)out.push(arr.slice(i,i+size));return out}';
+    else if (first.includes('LRUCache')) reply = 'class LRUCache{constructor(cap){this.cap=cap;this.m=new Map()}get(k){if(!this.m.has(k))return -1;var v=this.m.get(k);this.m.delete(k);this.m.set(k,v);return v}put(k,v){if(this.m.has(k))this.m.delete(k);this.m.set(k,v);if(this.m.size>this.cap)this.m.delete(this.m.keys().next().value)}}';
+    else if (first.includes('minRemovals')) reply = 'function minRemovals(s){var open=0,del=0;for(var i=0;i<s.length;i++){var ch=s[i];if(ch==="(")open++;else if(open>0)open--;else del++}return open+del}';
+    else if (first.includes('读下面的代码，只写出每段代码的输出结果')) reply = '1) 3,3,3\n2) 5 undefined\n3) 3|52|1,10,2';
     else if (first.includes('上海')) reply = '';
     else if (first.includes('广州')) reply = '';
     else if (first.includes('只描述这张图')) reply = '左侧是红色，右侧是蓝色，中间是一个白色的方块。';

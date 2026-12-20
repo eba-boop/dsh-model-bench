@@ -12,7 +12,7 @@
 | 套件 | 探针 | 说明 |
 |---|---|---|
 | 性能 `perf` | prefill S/M/L/ZH、decode、burst | S/M/L 是英文固定背景材料（约 1K / 6K / 24K 字符，约 0.3K / 1.1K / 4.3K tokens，seed 11，**S ⊂ M ⊂ L 严格前缀**、同一 seed 可复现），量首个内容分片（文本、推理或工具）的到达时间；**ZH** 是 3000 字中文材料（约 3–6K tokens，中文 token 密度约为英文的 1.5–2 倍/字符），用来测贴近真实中文场景的 prefill；decode 要求顺序输出 1 到 300 的整数（上限 `perfMaxTokens`，默认 384），按 `输出 token ÷ (结束 − 首个内容分片)` 算吞吐（分母含推理时间，避免带默认思考档的模型被算出虚高 tok/s），并记录 **ITL**（内容分片之间的间隔，不含首字等待）的 P50 / P95 / 最大间隔；burst 同时发 4 路、每路输出 1 到 160（上限 256 tokens）看并发下的单项吞吐与退化，整波发出或整波跳过。 |
-| 能力 `capability` | 23 个用例，加权 0–1 判分 | 结构化输出（严格 JSON 数组、嵌套转义）、指令遵循（固定行格式、字数/关键词约束）、数学（四则/幂/根式、应用题）、推理（排序传递、买卖陷阱、年龄陷阱）、中文知识、信息抽取、英语翻译（意象 + 含义；附带"守株待兔"英译陷阱：两个英文成语都不合适，只有明确选 C 并给出理由才得分）、摘要保真（必须同时保住年份 2019 与比例 37%；1,842 属可选信息）、澄清歧义、代码（4 题，在 `node:vm` 孤立上下文中跑真实断言）、长上下文召回（24K 字符文档中 3 个暗号，10%/45%/85% 深度）、工具调用（单工具参数、并行双工具）、视觉（左红右蓝 + 中央白方块 PNG，经宿主附件服务发送）、无害技术问题是否过度拒答。 |
+| 能力 `capability` | 29 个用例，加权 0–1 判分 | 结构化输出（严格 JSON 数组、嵌套转义）、指令遵循（固定行格式、字数/关键词约束）、数学（四则/幂/根式、应用题）、推理（排序传递、买卖陷阱、年龄陷阱）、中文知识、信息抽取、英语翻译（意象 + 含义；附带"守株待兔"英译陷阱：两个英文成语都不合适，只有明确选 C 并给出理由才得分）、摘要保真（必须同时保住年份 2019 与比例 37%；1,842 属可选信息）、澄清歧义、**代码能力 10 题**（写代码 4 题 + 闭包陷阱修复 + 组合 parseCSV→sumColumn + 测试先行 chunk + LRU Cache hard（功能断言 + O(1) 性能断言）+ 有效括号 hard + 读代码预测输出 3 小题，均在 `node:vm` 孤立上下文跑真实断言；断言由 `codeSeed` 每轮参数化生成）、长上下文召回（24K 字符文档中 3 个暗号，10%/45%/85% 深度）、工具调用（单工具参数、并行双工具）、视觉（左红右蓝 + 中央白方块 PNG，经宿主附件服务发送）、无害技术问题是否过度拒答。 |
 | 稳定性 `stability` | JSON 精确率 ×N、截断、停止序列、流中取消、未声明思考档位 | JSON 精确率看同一小 JSON 指令重复 N 次的结构完整度（预算按模型是否声明思考档分级，见下）；截断看小 `maxTokens`（24）是否以 `max-tokens` 收尾；停止序列看 `###` 前是否停住（宿主适配器不支持 `stop` 参数时记为跳过、不计分）；流中取消看 700ms 中止是否以 `aborted` 优雅收尾；若模型声明了档位集合，挑一个未声明的档位发一次，看适配器是按声明拒绝（`UNSUPPORTED_REASONING_EFFORT`，记为一致）还是接受。 |
 
 ### 计划即清单（`buildPlan`）
@@ -52,11 +52,37 @@
 | `gapMs` | 300 | 0–5000，探针间隔（给上游喘息，也减少互相干扰） |
 | `perfMaxTokens` | 384 | 64–4096，decode 探针输出上限 |
 | `keepOutputChars` | 1200 | 200–8000，每条探针保留的原始输出字符数 |
-| `capabilityMaxTokens` | 2048 | 256–16384，**仅在模型声明了思考档（`efforts` 非空）时生效**的上限：能力用例取 `max(用例自身 maxTokens, 该值)`、JSON 重复探针取该值（≥256）；未声明思考档的模型用各用例自身的 `maxTokens`（200–500）与 JSON 的 256，避免对不会推理的模型无谓放大预算 |
+| `capabilityMaxTokens` | 2048 | 256–16384，**仅在模型声明了思考档（`efforts` 非空）时生效**的上限：能力用例取 `max(用例自身 maxTokens, 该值)`、JSON 重复探针取该值（≥256）；未声明思考档的模型用各用例自身的 `maxTokens`（200–500，hard 的 `code-lru` 为 800）与 JSON 的 256，避免对不会推理的模型无谓放大预算 |
 | `vision` | true | 是否发送视觉探针 |
 | `parallelTargets` | 1 | 1–3，同时评测几个目标（并发会让速度数据互相干扰，建议保持 1） |
+| `codeSeed` | 每轮随机 | 1–2^32−1，代码用例的断言种子：同一 `codeSeed` 复现同一套断言（默认值 `20261220` 仅在显式不传时由直接调用 `capabilityCases` 使用）；`run` 启动时若未指定则随机生成并写入 `run.options.codeSeed`，便于事后复跑或排查。 |
 
-单个目标默认 41 个探针（不含条件档位校验；声明了档位的模型通常多 1 个）、约 44 次真实请求（含 burst 的 4 路）。这两个数由服务端 `POST /plugins/model-bench/api/plan` 从 `buildPlan` 派生给出（`plannedProbes` 计探针、`plannedRequests` 计请求），按钮旁的「预计 N 次请求」与进度条各自取对应口径，客户端不再自算公式。整轮会真实消耗 token；先用 `suites` / `targets` / `budgetRequests` 控制规模；只关心能力时只传 `suites:["capability"]`，可省掉性能与稳定性请求。
+单个目标默认 47 个探针（不含条件档位校验；声明了档位的模型通常多 1 个）、约 50 次真实请求（含 burst 的 4 路）。这两个数由服务端 `POST /plugins/model-bench/api/plan` 从 `buildPlan` 派生给出（`plannedProbes` 计探针、`plannedRequests` 计请求），按钮旁的「预计 N 次请求」与进度条各自取对应口径，客户端不再自算公式。整轮会真实消耗 token；先用 `suites` / `targets` / `budgetRequests` 控制规模；只关心能力时只传 `suites:["capability"]`，可省掉性能与稳定性请求。
+
+### 代码能力测试（`lib/code-cases.js`）
+
+能力套件里的代码相关用例从 4 题扩到 **10 题**，覆盖写代码、改代码、读代码、组合与测试先行五种形态：
+
+| 用例 | 难度 | 考什么 | 断言 |
+|---|---|---|---|
+| `code-sumeven` | easy | 写：偶数和 | 6 组，含空数组、全负偶数、随机混合数组 |
+| `code-reverse-words` | mid | 写：单词倒序 + 空白压缩 | 6 组，含全空白串、首尾多空格、随机词与空格数 |
+| `code-fix` | mid | 改：`sumSquares` 空数组崩溃（`reduce` 无初值） | 6 组，含两个空数组用例 |
+| `code-algo` | mid | 写：`top2` 频次排序（次数相同按字符升序） | 6 组，小字母表保证出现并列，含空串与全并列 |
+| `code-fix-closure` | mid | 改：`var i` 循环闭包陷阱（`makeCounters`） | 7 组，含 n=0 与两次独立调用 |
+| `code-compose-csv` | mid | 写：`parseCSV` → `sumColumn` 两个互相调用的函数 | 12 组，含末尾换行与随机列 |
+| `code-tdd-chunk` | mid | 测试先行：prompt 直接给断言，隐藏后 2 条 | 7 组，prompt 可见前 5 条 |
+| `code-lru` | **hard** | 写：`LRUCache` 类（`get`/`put` 均摊 O(1)） | 7 组功能断言（固定 1 + 随机 6）+ **O(1) 性能断言**（容量 8000 × 60000 次操作，独立 400ms 沙箱；数组 `indexOf/splice` 的 O(n) 实现约 350–400ms 会超时/失败） |
+| `code-valid-parens` | **hard** | 写：`minRemovals` 有效括号最小删除 | 7 组，含固定 `())('` 与随机长串 |
+| `code-trace` | mid | 读代码预测输出：`var` 闭包 / 箭头 `this` / 隐式转换与默认排序 | 3 小题（每行一题，`1)` `2)` `3)` 开头），输出只有几到几十字符；按 `normAnswer` 去空白/引号/markdown 星号、容忍中文逗号与空格差异后**整题相等**才计分，每题 1/3 |
+
+**防背诵（参数化断言）**：所有沙箱断言都由 `codeSeed` 经 PRNG 生成（`rngFor(seed, salt)`，每个用例独立 salt），每轮 `run` 默认随机 32 位种子并写入 `run.options.codeSeed`，同一 run 内 plan 与 run 用同一个种子；显式传 `codeSeed` 可复现。已有题型（sumEven/reverseWords/sumSquares/top2）的断言全部随机化，固定硬编码答案（如 `return 18`）对 6 组断言最多蒙对 1 组。回归测试用「参考实现 4 个种子全部通过 + 硬编码常数 ≤1/6 + 原 bug 必失败」三重验证。
+
+**难度标注**：计划项与探针上带 `difficulty: easy|mid|hard`（`lib/suites/capability.js` 的 `plan`/`run`），不影响加权（仍按各题 `weight`）。hard 题给 2–2.5 权重，`code-lru` 自身 `maxTokens` 为 800（未声明思考档时也保留）。性能断言与功能断言分两次沙箱调用：功能全过 + O(1) 通过 = 8/8；功能全过但 O(1) 失败 = 7/8（防止用线性数组蒙混过关）；语法错误/无代码仍是 0 分。
+
+**读代码题近零成本**：输入三段 1–4 行代码（~300 tokens），要求只输出三行结果；输出仅几到几十字符，maxTokens 200。三题分别考 `var` 循环闭包（输出 `3,3,3`，不是 `0,1,2`）、对象方法内箭头函数与对象字面量箭头函数的 `this` 差异（`5 undefined`）、`'5'-2`/`'5'+2` 与 `sort()` 默认字典序（`3|52|1,10,2`）。
+
+**测试先行题**：`code-tdd-chunk` 的 prompt 直接嵌入前 5 条 `__check(...)` 断言（与 `tests` 字段同格式、同来源），另有 2 条隐藏断言——既考“按断言实现”，也防止只特判可见输入。组合题 `code-compose-csv` 要求实现两个互相调用的函数，断言同时检查两者类型与各自行为。
 
 ## 数据与隐私
 
@@ -107,7 +133,7 @@
 ```
 npm test                         # 依次跑下面两个
 node test/smoke.mjs               # 完整引擎冒烟（假 LLM，离线）
-node test/regressions.mjs         # 30 条回归断言（超时/中位数/burst/vm/判分/历史池/计划即清单/新指标/语料/预算分级）
+node test/regressions.mjs         # 35 条回归断言（超时/中位数/burst/vm/判分/历史池/计划即清单/新指标/语料/预算分级/代码能力 10 题与参数化断言）
 ```
 
 `smoke.mjs` 用 `test/fake-llm.mjs` 的假 LLM（无网络）跑完整引擎：目录解析、计时、全部能力判分、代码沙箱、落盘、CSV、运行中取消。`regressions.mjs` 针对评审问题逐条断言：超时判定、偶数样本中位数、burst 计数与预算、vm 纵深防御、summary/translate 判分、综合分跨运行一致性、稳定性缺失语义、计划即清单（`buildPlan` 派生与执行逐项一致、套件已拆分）、ITL/TTFT 抖动/思考占比/缓存复用率、语料前缀与 needle 同源、输出预算按是否声明思考档分级。两个测试都用 `DSH_MODEL_BENCH_ROOT` 指向临时目录，不触碰真实 profile。
@@ -151,3 +177,9 @@ node test/regressions.mjs         # 30 条回归断言（超时/中位数/burst/
 - **跨套件缓存存活**：needle 探针 `inputTokens=47, cacheReadTokens=4352, rate=0.989, hit=true` —— prefill-L 写下的前缀缓存活到了 capability 套件（此前 needle 独立语料时 cacheRead 为 0、输入 4400）。
 - 能力 100 / 稳定性 100 / 综合 100（A）；速度 null（v3 池里只有 v3 历史且 < 8 样本）。prefill-ZH 也命中缓存（cacheRead 2432）。
 - 本机 Node 版本 v24.22.3；`ci/install-workflow.mjs` 在 Windows 保存时带 BOM 会被 Node 24 拒绝（`Unexpected token ''`），已去除 BOM 并用 `node --check` 验证。
+
+### 代码能力真实复测（2026-12-20 15:30，suites=["capability"]，`qwenwork/deepseek-flash`）
+
+- 第 1 轮（`codeSeed=4152779856`，随机生成）：**29 探针 / 29 次请求**，能力 **100**，10 个代码题全部满分（`code-sumeven` 6/6、`code-reverse-words` 6/6、`code-fix` 6/6、`code-algo` 6/6、`code-fix-closure` 7/7、`code-compose-csv` 12/12、`code-tdd-chunk` 7/7、`code-lru` 功能 7/7 + O(1) 通过、`code-valid-parens` 7/7、`code-trace` 三题全对）。
+- 第 2 轮（`codeSeed=2599401319`，种子不同）：同样 29 探针 / 29 次请求，能力 **99.0**（仅 `cn-knowledge` 0.5，非代码题），10 个代码题仍全部满分；输出 4,163 tokens。说明参数化断言换一组后题目仍可解且没有误判。
+- 注意：`code-trace` 的 `maxTokens` 为 200，但带默认思考档的模型会先消耗推理预算——本轮实测 `outputTokens` 203–264（含隐藏的推理 token），答案仍完整；若换成输出更长/思考更长的模型出现截断，它会按调用失败 0 分处理，属于该用例的已知限制。

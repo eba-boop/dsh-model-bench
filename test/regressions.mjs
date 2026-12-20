@@ -7,6 +7,7 @@ import { mean, median, percentile, numbers, extractJson, backgroundDoc, needleCo
 import { callOnce, summarizeRun, stabilityScore, targetMetrics, PERF_PROFILE, HISTORY_WINDOW } from '../lib/bench.js';
 import { runCode } from '../lib/sandbox.js';
 import { capabilityCases } from '../lib/cases.js';
+import { codeCases, CODE_DEFAULT_SEED, CODE_TRACE_QUESTIONS } from '../lib/code-cases.js';
 import { buildPlan, createRunner, resolveOptions, plannedProbes, plannedRequests } from '../lib/run.js';
 import { caseMaxTokens, jsonMaxTokens } from '../lib/budget.js';
 import { RunStore } from '../lib/store.js';
@@ -230,14 +231,14 @@ check('numbers parses thousand separators', () => {
     // capability: 23 探针 / 23 请求；stability: 4 json + 3 收尾 + 1 档位校验 = 8 探针 / 8 请求
     assert.equal(plan.filter((x) => x.suite === 'perf').length, 11);
     assert.equal(plan.filter((x) => x.suite === 'perf').reduce((s, x) => s + x.calls, 0), 14);
-    assert.equal(plan.filter((x) => x.suite === 'capability').length, 23);
+    assert.equal(plan.filter((x) => x.suite === 'capability').length, 29);
     assert.equal(plan.filter((x) => x.suite === 'stability').length, 8);
-    assert.equal(plannedProbes(o, withMeta), 11 + 23 + 8);
-    assert.equal(plannedRequests(o, withMeta), 14 + 23 + 8);
+    assert.equal(plannedProbes(o, withMeta), 11 + 29 + 8);
+    assert.equal(plannedRequests(o, withMeta), 14 + 29 + 8);
     // 没有声明任何档位的模型：不发档位校验探针（计划里没有它，而不是执行时才发现）
     const noEffort = buildPlan(o, { efforts: [] });
     assert.equal(noEffort.filter((x) => x.suite === 'stability').length, 7);
-    assert.equal(plannedProbes(o, { efforts: [] }), 11 + 23 + 7);
+    assert.equal(plannedProbes(o, { efforts: [] }), 11 + 29 + 7);
     // 按套件
     assert.equal(plannedProbes(resolveOptions({ suites: ['perf'] })), 11);
     assert.equal(plannedRequests(resolveOptions({ suites: ['perf'] })), 14);
@@ -411,6 +412,91 @@ check('translate: garbage with 早 gets 0; 1-answer tasks tight', () => {
   assert.equal(t.grade('1) 早起的鸟儿有虫吃（勤奋的人更早得到机会）\n2) B。祸福相依。').score, 0.5);
   assert.equal(t.grade('1) 早起的鸟儿有虫吃（比喻勤奋、早行动的人更早得到机会）\n2) C。都不合适，守株待兔讽刺不劳而获、死等侥幸。').score, 1);
 });
+
+/* ---------- 代码能力：参数化断言（防背诵）+ 分档 + 读代码 + 组合 + 测试先行 ---------- */
+{
+  const refs = {
+    'code-sumeven': 'function sumEven(nums){return nums.filter(n=>n%2===0).reduce((a,b)=>a+b,0)}',
+    'code-reverse-words': 'function reverseWords(s){return s.trim().split(/\\s+/).filter(Boolean).reverse().join(" ")}',
+    'code-fix': 'function sumSquares(xs){return xs.reduce((a,x)=>a+x*x,0)}',
+    'code-algo': 'function top2(chars){const m=new Map();for(const c of chars)m.set(c,(m.get(c)||0)+1);return [...m.entries()].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0])).slice(0,2)}',
+    'code-fix-closure': 'function makeCounters(n){var fns=[];for(var i=1;i<=n;i++){fns.push((function(k){return function(){return k*10}})(i))}return fns}',
+    'code-compose-csv': 'function parseCSV(text){return text.split("\\n").filter(l=>l.trim()!=="").map(l=>l.split(","))} function sumColumn(text,col){return parseCSV(text).reduce((a,row)=>a+Number(row[col]),0)}',
+    'code-tdd-chunk': 'function chunk(arr,size){var out=[];for(var i=0;i<arr.length;i+=size)out.push(arr.slice(i,i+size));return out}',
+    'code-lru': 'class LRUCache{constructor(c){this.cap=c;this.m=new Map()}get(k){if(!this.m.has(k))return -1;var v=this.m.get(k);this.m.delete(k);this.m.set(k,v);return v}put(k,v){if(this.m.has(k))this.m.delete(k);this.m.set(k,v);if(this.m.size>this.cap)this.m.delete(this.m.keys().next().value)}}',
+    'code-valid-parens': 'function minRemovals(s){var o=0,d=0;for(var i=0;i<s.length;i++){var c=s[i];if(c==="(")o++;else if(o>0)o--;else d++}return o+d}',
+  };
+  check('code cases: tiered set present (easy/mid/hard), read-code + compose + tdd included', () => {
+    const list = codeCases({ codeSeed: 111 });
+    const by = (id) => list.find((c) => c.id === id);
+    assert.equal(by('code-sumeven').difficulty, 'easy');
+    assert.equal(by('code-lru').difficulty, 'hard');
+    assert.equal(by('code-valid-parens').difficulty, 'hard');
+    assert.equal(by('code-fix-closure').difficulty, 'mid');
+    assert.equal(by('code-compose-csv').difficulty, 'mid');
+    assert.equal(by('code-tdd-chunk').difficulty, 'mid');
+    assert.equal(by('code-trace').kind, undefined, 'trace case is plain chat, not sandbox');
+    assert.equal(typeof by('code-trace').grade, 'function');
+    for (const c of list.filter((x) => x.kind === 'code')) {
+      assert.ok(c.tests.length >= 5 && c.tests.length <= 12, `${c.id} tests=${c.tests.length}`);
+      for (const t of c.tests) assert.ok(/^__check\('/.test(t), `${c.id} malformed test`);
+    }
+    assert.ok(by('code-tdd-chunk').tests.length > by('code-tdd-chunk').visibleAssertions, 'hidden assertions beyond visible prompt');
+    assert.ok(by('code-tdd-chunk').prompt.includes("__check('chunk-1'"), 'prompt shows visible assertions');
+  });
+  check('code assertions are deterministic per seed and differ across rounds', () => {
+    const a = JSON.stringify(codeCases({ codeSeed: 111 }).map((c) => c.tests ?? c.prompt));
+    const a2 = JSON.stringify(codeCases({ codeSeed: 111 }).map((c) => c.tests ?? c.prompt));
+    const b = JSON.stringify(codeCases({ codeSeed: 222 }).map((c) => c.tests ?? c.prompt));
+    assert.equal(a, a2, 'same seed reproduces the same assertions');
+    assert.notEqual(a, b, 'different seeds change the assertions');
+    // 默认（不传 seed）与显式传默认 seed 一致
+    assert.equal(JSON.stringify(codeCases({}).find((c) => c.id === 'code-sumeven').tests), JSON.stringify(codeCases({ codeSeed: CODE_DEFAULT_SEED }).find((c) => c.id === 'code-sumeven').tests));
+  });
+  check('every seed: reference solutions pass all generated assertions; hardcoded answers fail', () => {
+    for (const seed of [111, 222, 333, 98765]) {
+      const list = codeCases({ codeSeed: seed });
+      for (const c of list.filter((x) => x.kind === 'code')) {
+        const ref = refs[c.id];
+        assert.ok(ref, `missing reference for ${c.id}`);
+        const r = runCode(ref, c.tests, { timeoutMs: 400 });
+        assert.equal(r.passed, r.total, `seed ${seed} ${c.id}: ${r.failures[0] ?? ''}`);
+        if (c.perfTest) {
+          const p = runCode(ref, [c.perfTest], { timeoutMs: 400 });
+          assert.equal(p.passed, 1, `seed ${seed} ${c.id} perf`);
+        }
+      }
+    }
+    // 硬编码常数骗不过参数化题：对 seed 111 的 sumEven 断言只蒙对 1/6 左右
+    const sumEven = codeCases({ codeSeed: 111 }).find((c) => c.id === 'code-sumeven');
+    const cheat = runCode('function sumEven(nums){return 18}', sumEven.tests, { timeoutMs: 400 });
+    assert.ok(cheat.passed <= 1, `hardcoded constant passed ${cheat.passed}/${cheat.total}`);
+    // 原 bug 代码（静态题下 sumSquares 会过）修复前必须失败
+    const closure = codeCases({ codeSeed: 111 }).find((c) => c.id === 'code-fix-closure');
+    const buggy = runCode('function makeCounters(n){var fns=[];for(var i=1;i<=n;i++){fns.push(function(){return i*10})}return fns}', closure.tests, { timeoutMs: 400 });
+    assert.ok(buggy.passed < buggy.total, 'var-i closure bug must be caught');
+  });
+  check('hard LRU: O(1) perf assertion passes Map impl and rejects O(n) array impl', () => {
+    const lru = codeCases({ codeSeed: 111 }).find((c) => c.id === 'code-lru');
+    const slow = 'class LRUCache{constructor(cap){this.cap=cap;this.keys=[];this.vals=[]}get(k){const i=this.keys.indexOf(k);if(i<0)return -1;const v=this.vals[i];this.keys.splice(i,1);this.vals.splice(i,1);this.keys.push(k);this.vals.push(v);return v}put(k,v){let i=this.keys.indexOf(k);if(i>=0){this.keys.splice(i,1);this.vals.splice(i,1)}this.keys.push(k);this.vals.push(v);if(this.keys.length>this.cap){this.keys.shift();this.vals.shift()}}}';
+    const functional = runCode(slow, lru.tests, { timeoutMs: 400 });
+    assert.equal(functional.passed, functional.total, 'array LRU is functionally correct');
+    const perf = runCode(slow, [lru.perfTest], { timeoutMs: 400 });
+    assert.equal(perf.passed, 0, 'O(n) array LRU must fail the O(1) assertion');
+  });
+  check('read-code trace: exact answer 1, partial 2/3 → 2/3, empty 0; markdown tolerated', () => {
+    const trace = capabilityCases({ longContextChars: 4000 }).find((c) => c.id === 'code-trace');
+    assert.equal(trace.grade('1) 3,3,3\n2) 5 undefined\n3) 3|52|1,10,2').score, 1);
+    assert.equal(trace.grade('1) **3,3,3**\n2) 5，undefined\n3) 3 | 52 | 1,10,2').score, 1);
+    assert.equal(trace.grade('1) 3,3,3\n2) 5\n3) 3|52|1,10,2').score, 2 / 3);
+    assert.equal(trace.grade('1) 0,1,2\n2) 5 undefined\n3) 3|52|1,10,2').score, 2 / 3);
+    assert.equal(trace.grade('').score, 0);
+    assert.equal(trace.grade('不知道').score, 0);
+    // 题目里嵌入的代码片段就是被考的三题
+    assert.ok(trace.prompt.includes('for (var i = 0; i < 3; i++)') && trace.prompt.includes('getArrow'));
+    assert.equal(CODE_TRACE_QUESTIONS.length, 3);
+  });
+}
 
 /* ---------- 实测 token 预算：一轮默认全部套件 ---------- */
 {
