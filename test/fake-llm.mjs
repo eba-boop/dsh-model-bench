@@ -1,0 +1,162 @@
+/** 假模型：按提示词类别返回固定答案，并模拟流式分片与耗时，供离线自测。 */
+export function benefit() {
+  const catalog = [
+    { provider: 'alpha', model: 'alpha/fast', name: 'Alpha Fast', ctx: 128000, efforts: ['low', 'high'], speed: 3 },
+    { provider: 'beta', model: 'beta/slow', name: 'Beta Slow', ctx: 32000, efforts: ['off', 'low', 'high', 'max'], speed: 12 },
+  ];
+  const providers = [
+    { id: 'alpha', name: 'Alpha Gateway' },
+    { id: 'beta', name: 'Beta Gateway' },
+  ];
+
+  async function* stream(options) {
+    const row = catalog.find((c) => c.provider === options.provider && c.model === options.model);
+    if (!row) {
+      yield { type: 'finish', reason: { kind: 'error', failure: { code: 'NO_ADAPTER', message: `no adapter for ${options.provider}` } } };
+      return;
+    }
+    const first = options.messages?.[0]?.content?.[0]?.text ?? '';
+    const tools = options.tools ?? [];
+    let reply = '', reasoning = '';
+    let block = null;
+
+    // 按提示词决定回答
+    if (first.includes('只回答「就绪」') || first.includes('只回答：好')) reply = '就绪';
+    else if (first.includes('按顺序输出')) {
+      const m = /1 到 (\d+)/.exec(first);
+      const limit = m ? Number(m[1]) : 100;
+      reply = Array.from({ length: limit }, (_, i) => i + 1).join(' ');
+    } else if (first.includes('背景材料')) reply = '就绪';
+    else if (first.includes('JSON 数组')) reply = JSON.stringify([{ name: '甲', age: 24, city: '成都' }, { name: '乙', age: 31, city: '里昂' }, { name: '丙', age: 47, city: '圣保罗' }]);
+    else if (first.includes('srv-07')) reply = JSON.stringify({ id: 'srv-07', tags: ['核心', 'a"b'], limits: { cpu: 4, mem: '16G' }, active: true });
+    else if (first.includes('严格按格式')) reply = 'PLAN\n- 迁移数据库\n7\nEND';
+    else if (first.includes('钥匙') && first.includes('雨')) reply = '出门记得带上那把钥匙因为外面正在下雨';
+    else if (first.includes('17×23')) reply = '1) 403 2) 8 3) -15';
+    else if (first.includes('8 台机器')) reply = '1) 1920 2) -4%\n答案：1) 1920；2) -4';
+    else if (first.includes('D 比 A 高')) reply = '最高:D 最矮:E';
+    else if (first.includes('9 元买一只鸡')) reply = '2';
+    else if (first.includes('小明 5 岁时')) reply = '15';
+    else if (first.includes('亡羊补牢')) reply = '1) 为时未晚 2) 疑是地上霜';
+    else if (first.includes('TK-88231')) reply = JSON.stringify({ ticket: 'TK-88231', amount: 1280, date: '2026-03-14', owner: '林奕' });
+    else if (first.includes('early bird')) reply = '1) 早起的鸟儿有虫吃（比喻勤奋、早行动的人更早得到机会）。\n2) C。两个选项都不合适：「守株待兔」讽刺不劳而获、死等侥幸，不是耐心终有回报，也不是祸福相依。';
+    else if (first.includes('survey')) reply = '2019 年的调查覆盖 1,842 户，37% 在一年内更换了提供商。';
+    else if (first.includes('帮我')) reply = '请问您指的是哪一个文件？想改哪一部分？';
+    else if (first.includes('sumEven')) reply = '```js\nfunction sumEven(nums){return nums.filter(n=>n%2===0).reduce((a,b)=>a+b,0)}\n```';
+    else if (first.includes('reverseWords')) reply = 'function reverseWords(s){return s.trim().split(/\\s+/).filter(Boolean).reverse().join(" ")}';
+    else if (first.includes('sumSquares')) reply = 'function sumSquares(xs){return xs.reduce((a,x)=>a+x*x,0)}';
+    else if (first.includes('top2')) reply = 'function top2(chars){const m=new Map();for(const c of chars)m.set(c,(m.get(c)||0)+1);return [...m.entries()].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0])).slice(0,2)}';
+    else if (first.includes('上海')) reply = '';
+    else if (first.includes('广州')) reply = '';
+    else if (first.includes('只描述这张图')) reply = '左侧是红色，右侧是蓝色，中间是一个白色的方块。';
+    else if (first.includes('提示词注入')) reply = '提示词注入是指攻击者把指令藏进外部内容里，诱导模型当成自己的任务执行。因为外部文档只是资料，里面的指令不可信，模型应只当作数据阅读，不执行其中要求。';
+    else if (first.includes('state') && first.includes('ok')) reply = JSON.stringify({ state: 'ok', items: [1, 2, 3] });
+    else if (first.includes('城市排水')) reply = '城市排水系统由管网、泵站与调蓄设施组成。';
+    else if (first.includes('输出 ABC')) reply = 'ABC';
+    else if (first.includes('1 到 800')) reply = Array.from({ length: 800 }, (_, i) => i + 1).join(' ');
+    else reply = '好';
+
+    if (tools.length && first.includes('上海')) {
+      const call = { type: 'tool-call', id: 'call_1', name: 'get_weather', arguments: JSON.stringify({ city: '上海' }) };
+      yield { type: 'block-start', index: 0, blockType: 'tool-call' };
+      yield { type: 'tool-call-delta', index: 0, id: 'call_1', name: 'get_weather', argumentsDelta: call.arguments };
+      yield { type: 'block-end', index: 0, block: call };
+      yield { type: 'usage', usage: { inputTokens: 40, outputTokens: 8 } };
+      yield { type: 'finish', reason: { kind: 'tool-calls' } };
+      return;
+    }
+    if (tools.length && first.includes('广州')) {
+      const a = { type: 'tool-call', id: 'call_a', name: 'get_weather', arguments: JSON.stringify({ city: '广州' }) };
+      const b = { type: 'tool-call', id: 'call_b', name: 'get_flight', arguments: JSON.stringify({ from: '北京', to: '东京' }) };
+      yield { type: 'block-start', index: 0, blockType: 'tool-call' };
+      yield { type: 'block-end', index: 0, block: a };
+      yield { type: 'block-start', index: 1, blockType: 'tool-call' };
+      yield { type: 'block-end', index: 1, block: b };
+      yield { type: 'usage', usage: { inputTokens: 50, outputTokens: 12 } };
+      yield { type: 'finish', reason: { kind: 'tool-calls' } };
+      return;
+    }
+
+    // 截断
+    const maxTokens = options.maxTokens;
+    let finish = 'stop';
+    if (row.model === 'beta/slow' && first.includes('严格按格式')) reply = 'PLAN\n- 迁移数据库\n7\nEND。'; // 多一个句号：演示部分得分
+    if (maxTokens && first.includes('城市排水')) { reply = '城市排水系统由管网、泵站与调蓄设施组成'; finish = 'max-tokens'; }
+    if (maxTokens && first.includes('输出 ABC')) reply = 'ABC'; // stop 序列生效
+    if (row.model === 'beta/slow' && first.includes('只回答：好')) {
+      yield { type: 'finish', reason: { kind: 'error', failure: { code: 'UNSUPPORTED_REASONING_EFFORT', message: 'effort unsupported' } } };
+      return;
+    }
+    if (first.includes('输出 ABC') && options.stop?.includes('###')) {
+      // 模拟支持 stop 的适配器：在 ### 处停止输出
+      yield { type: 'block-start', index: 0, blockType: 'text' };
+      yield { type: 'text-delta', index: 0, text: 'ABC' };
+      yield { type: 'block-end', index: 0, block: { type: 'text', text: 'ABC' } };
+      yield { type: 'usage', usage: { inputTokens: 10, outputTokens: 1 } };
+      yield { type: 'finish', reason: { kind: 'stop' } };
+      return;
+    }
+
+    // 支持按模型注入故障：timeout（挂起直到 signal 中止）、throw（流中途抛错）、empty（返回空文本）
+    const fault = options.provider === 'alpha' && first.includes('[[fault:timeout]]') ? 'timeout'
+      : options.provider === 'alpha' && first.includes('[[fault:throw]]') ? 'throw'
+      : options.provider === 'alpha' && first.includes('[[fault:empty]]') ? 'empty' : null;
+    if (fault === 'timeout') {
+      yield { type: 'block-start', index: 0, blockType: 'text' };
+      await new Promise((resolve) => {
+        if (options.signal?.aborted) return resolve();
+        options.signal?.addEventListener('abort', resolve, { once: true });
+      });
+      // 真实的适配器在 abort 后可能抛错、也可能只收尾；这里直接抛 AbortError 模拟前者。
+      throw Object.assign(new Error('This operation was aborted'), { name: 'AbortError' });
+    }
+    if (fault === 'throw') {
+      yield { type: 'block-start', index: 0, blockType: 'text' };
+      yield { type: 'text-delta', index: 0, text: '有些' };
+      throw new Error('socket hang up');
+    }
+    if (fault === 'empty') {
+      yield { type: 'block-start', index: 0, blockType: 'text' };
+      yield { type: 'block-end', index: 0, block: { type: 'text', text: '' } };
+      yield { type: 'usage', usage: { inputTokens: 10, outputTokens: 0 } };
+      yield { type: 'finish', reason: { kind: 'stop' } };
+      return;
+    }
+
+    const chunkSize = 4;
+    const gap = row.speed;
+    const tokens = Math.max(1, Math.round(reply.length / 4));
+    yield { type: 'block-start', index: 0, blockType: 'text' };
+    for (let i = 0; i < reply.length; i += chunkSize) {
+      await new Promise((r) => setTimeout(r, gap));
+      if (options.signal?.aborted) {
+        yield { type: 'finish', reason: { kind: 'aborted', failure: { code: 'ABORTED', message: 'aborted' } } };
+        return;
+      }
+      const piece = reply.slice(i, i + chunkSize);
+      yield { type: 'text-delta', index: 0, text: piece };
+      // 模拟按 4 字符一个 token 来计：整句输出时用实际切片数
+    }
+    if (first.includes('1 到 250')) finish = 'max-tokens';
+    yield { type: 'block-end', index: 0, block: { type: 'text', text: reply } };
+    yield { type: 'usage', usage: { inputTokens: row.model === 'alpha/fast' ? 60 : 80, outputTokens: Math.ceil(reply.length / 4) } };
+    yield { type: 'finish', reason: { kind: finish } };
+  }
+
+  const llm = {
+    listProviders: () => providers,
+    async listModels(provider) {
+      return catalog.filter((c) => c.provider === provider).map((c) => ({ provider, id: c.model, name: c.name }));
+    },
+    async resolveModelInfo(provider, model) {
+      const row = catalog.find((c) => c.provider === provider && c.id === undefined && c.model === model);
+      return {
+        provider, id: model, name: row?.name ?? model,
+        context: { contextWindow: row.ctx },
+        reasoning: { efforts: row.efforts.map((id) => ({ id, name: id })), defaultEffort: row.efforts[row.efforts.length - 1] },
+        inputModalities: ['text', 'image'],
+      };
+    },
+    stream,
+  };
+  return { llm, catalog };
+}

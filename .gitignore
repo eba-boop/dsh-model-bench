@@ -1,2 +1,5 @@
-# Test fixtures use a fake LLM (no network, no real profile).
-test/
+﻿# Local scratch files. Tests under test/ are tracked: they run offline against a fake LLM.
+*.log
+.env
+.env.*
+node_modules/
