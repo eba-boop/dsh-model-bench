@@ -2,6 +2,13 @@
 
 针对评审意见做的修复与收紧，原有前后端功能保持不变。口径版本：`perfProfile = 2026-12-v2`。
 
+## 第三轮：测试入库与 CI（同日）
+
+- **测试此前确实没入库**：`.gitignore` 里有 `test/`，`git ls-files` 确认三个测试文件都不在版本管理里，README/CHANGELOG 引用的 `test/regressions.mjs`、`test/smoke.mjs`、`test/fake-llm.mjs` 克隆者拿不到。已从 `.gitignore` 删除 `test/`（改为忽略 `*.log`、`.env`、`.env.*`、`node_modules/`），三个测试文件随 commit `3f9b793` 推送到 GitHub；复查 `git ls-tree -r origin/main` 含 `test/fake-llm.mjs`、`test/regressions.mjs`、`test/smoke.mjs`。扫描确认测试里没有令牌/密钥字样，也没有本机绝对路径，行尾为 LF。
+- `package.json` 增加 `scripts.test = "node test/smoke.mjs && node test/regressions.mjs"`（`npm test` 可跑；`files` 发布白名单不含 test，本地链接安装不受影响）。本地按 CI 的步骤实跑：语法检查全过、JSON 校验通过、smoke `ALL OK`、regressions `24 checks passed`。
+- **GitHub Actions**：工作流模板 `ci/test.yml`（checkout → setup-node 22 → 语法检查 → 校验 JSON → 跑 smoke 与 regressions，全程离线、零依赖、无需 `npm install`、`permissions: contents: read`），带 `ci/install-workflow.mjs` 与 `ci/install-workflow.ps1` 两个安装脚本（把模板复制到 `.github/workflows/test.yml`，`--push` 可自动提交推送），随 commit `b4c7b68` 推送；两个安装器的复制逻辑已在临时目录验证、YAML 用 `yaml` 解析器验证通过。
+- **工作流为何还没在 GitHub 上运行**：当前维护用的 fine-grained PAT 没有 `Workflows: Read and write` 权限。实测：`git push` 含 `.github/workflows/test.yml` 被拒（`refusing to allow a Personal Access Token to create or update workflow`），Contents API 建文件 403（`Resource not accessible by personal access token`），git data API 建 blob 成功但建 tree 403；仓库 Actions 本身是 enabled。因此无法用现有凭据把 `.github/workflows/*` 推上去。克隆者用一条命令即可启用：`node ci/install-workflow.mjs --push`（需要带 workflow scope 的令牌）或直接在 GitHub 网页新建 `.github/workflows/test.yml` 粘贴 `ci/test.yml` 内容。
+
 ## 第二轮评审修复（同日）
 
 | # | 问题 | 修法 | 回归测试 |
