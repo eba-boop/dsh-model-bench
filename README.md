@@ -90,6 +90,7 @@
 - HTTP 接口注册在宿主 webServer 的 `/plugins/model-bench/api` 前缀下，走宿主默认 `auth: required` 的登录会话鉴权，不新开端口、不放开匿名访问。未登录或外部进程直接请求返回 401。
 - 模型输出里若出现账号、余额等上游错误正文，只写入本地运行记录，不向页面外发送。
 - 代码探针在 `node:vm` 的隔离上下文里执行（`createContext(Object.create(null), { codeGeneration: { strings: false, wasm: false } })`，不注入任何宿主对象），单题超时 400ms；带 `require(`、`import(`、`fetch(`、`child_process` 等字样的回答会被拒绝执行并标 `rejected-by-guard`。**注意 `node:vm` 官方明确不是安全边界**，这一层防的是评测被模型代码干扰，而不是在已被攻破的机器上执行敌对代码；不要往该 context 注入宿主对象。
+- **CSV 导出做了公式注入防护**：`toCsv` 对文本型单元格做引号转义（`"` 双写）之外，单元格以 `=`、`+`、`-`、`@`、制表符或回车开头时**前置一个空格**（`csvCell`），Excel/WPS 会按纯文本显示而不是当公式执行。只对字符串单元格生效（数值型的 `-0.5` 分数原样输出），单元格内的换行/多余空白仍折叠为单个空格，开头不在公式字符的 `a=b`、引号、正常文本不受影响。回归测试逐字符核对 `=SUM(A1:A9)`、`+1+1`、`-2+3`、`@SUM(1,2)`、`\t=1+1`、`=HYPERLINK(...)`、普通引号文本与负分数字。
 
 ## 新增观测指标
 
@@ -133,7 +134,7 @@
 ```
 npm test                         # 依次跑下面两个
 node test/smoke.mjs               # 完整引擎冒烟（假 LLM，离线）
-node test/regressions.mjs         # 35 条回归断言（超时/中位数/burst/vm/判分/历史池/计划即清单/新指标/语料/预算分级/代码能力 10 题与参数化断言）
+node test/regressions.mjs         # 36 条回归断言（超时/中位数/burst/vm/判分/历史池/计划即清单/新指标/语料/预算分级/代码能力 10 题与参数化断言）
 ```
 
 `smoke.mjs` 用 `test/fake-llm.mjs` 的假 LLM（无网络）跑完整引擎：目录解析、计时、全部能力判分、代码沙箱、落盘、CSV、运行中取消。`regressions.mjs` 针对评审问题逐条断言：超时判定、偶数样本中位数、burst 计数与预算、vm 纵深防御、summary/translate 判分、综合分跨运行一致性、稳定性缺失语义、计划即清单（`buildPlan` 派生与执行逐项一致、套件已拆分）、ITL/TTFT 抖动/思考占比/缓存复用率、语料前缀与 needle 同源、输出预算按是否声明思考档分级。两个测试都用 `DSH_MODEL_BENCH_ROOT` 指向临时目录，不触碰真实 profile。

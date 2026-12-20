@@ -10,7 +10,7 @@ import { capabilityCases } from '../lib/cases.js';
 import { codeCases, CODE_DEFAULT_SEED, CODE_TRACE_QUESTIONS } from '../lib/code-cases.js';
 import { buildPlan, createRunner, resolveOptions, plannedProbes, plannedRequests } from '../lib/run.js';
 import { caseMaxTokens, jsonMaxTokens } from '../lib/budget.js';
-import { RunStore } from '../lib/store.js';
+import { RunStore, toCsv } from '../lib/store.js';
 import { benefit } from './fake-llm.mjs';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -270,9 +270,13 @@ check('numbers parses thousand separators', () => {
       assert.equal(typeof mod.run, 'function');
     }
     const bench = await import('../lib/bench.js');
-    const src = readFileSync(new URL('../lib/bench.js', import.meta.url), 'utf8');
+    // 在 Windows 上 core.autocrlf=true 检出时文件是 CRLF：先归一成 LF，否则下面的 '\n}\n' 匹配不到，
+    // 会把整份文件当成函数体、量出几百行而误报。
+    const src = readFileSync(new URL('../lib/bench.js', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
     const fnStart = src.indexOf('export async function runTarget');
+    assert.ok(fnStart >= 0, 'runTarget export not found');
     const fnEnd = src.indexOf('\n}\n', fnStart);
+    assert.ok(fnEnd > fnStart, 'runTarget closing brace not found');
     const body = src.slice(fnStart, fnEnd);
     assert.ok(body.split('\n').length < 110, `runTarget should stay an orchestrator, got ${body.split('\n').length} lines`);
     assert.ok(!body.includes('prefill-'), 'no suite probe logic inline in runTarget');
@@ -413,6 +417,39 @@ check('translate: garbage with 早 gets 0; 1-answer tasks tight', () => {
   assert.equal(t.grade('1) 早起的鸟儿有虫吃（比喻勤奋、早行动的人更早得到机会）\n2) C。都不合适，守株待兔讽刺不劳而获、死等侥幸。').score, 1);
 });
 
+/* ---------- CSV 导出：公式注入防护 ---------- */
+check('csv: text starting with = + - @ (or TAB/CR) gets a leading space; normal text and numbers untouched', () => {
+  const mkProbe = (label, text, extra = {}) => ({ suite: 'capability', label, case: label, group: 'g', ok: true, score: 1, note: text, inputTokens: 12, outputTokens: 34, text, ...extra });
+  const run = { targets: [{ label: 'Alpha', probes: [
+    mkProbe('p1', '=SUM(A1:A9)'),
+    mkProbe('p2', '+1+1'),
+    mkProbe('p3', '-2+3'),
+    mkProbe('p4', '@SUM(1,2)'),
+    mkProbe('p5', '\t=1+1'),
+    mkProbe('p6', 'normal text "with quotes"'),
+    mkProbe('p7', 'a=b'),
+    mkProbe('p8', '=HYPERLINK("http://x","click")'),
+  ] }] };
+  const csv = toCsv(run);
+  const lines = csv.split('\r\n');
+  const row = (label) => lines.find((l) => l.startsWith('"Alpha","capability","' + label + '"'));
+  // 等号/加号/减号/艾特/制表符开头：前置一个空格，且原内容保留
+  assert.ok(row('p1').includes('" =SUM(A1:A9)"'));
+  assert.ok(row('p2').includes('" +1+1"'));
+  assert.ok(row('p3').includes('" -2+3"'));
+  assert.ok(row('p4').includes('" @SUM(1,2)"'));
+  assert.ok(row('p5').includes('" \t=1+1"'));
+  assert.ok(row('p8').includes('" =HYPERLINK(""http://x"",""click"")"'));
+  // 普通文本不加空格；引号仍按 CSV 规则双写；不在开头的 = 不加空格
+  assert.ok(row('p6').includes('"normal text ""with quotes"""'), row('p6'));
+  assert.ok(row('p7').includes('"a=b"'));
+  assert.ok(!row('p6').startsWith('"Alpha","capability","p6","p6","g","true","1","  '), 'normal note untouched');
+  // 数值列（ok/score/tokens）不加空格、保持原值
+  assert.ok(lines[1].startsWith('"Alpha","capability","p1","p1","g","true","1"," =SUM(A1:A9)","","","","12","34"'));
+  // 负数 score 等数值型不会被当文本加空格（-0.5 这类作为数字原样输出）
+  const neg = toCsv({ targets: [{ label: 'B', probes: [{ label: 'n', score: -0.5, ok: false, text: 'x' }] }] });
+  assert.ok(neg.split('\r\n')[1].includes('"-0.5"'));
+});
 /* ---------- 代码能力：参数化断言（防背诵）+ 分档 + 读代码 + 组合 + 测试先行 ---------- */
 {
   const refs = {

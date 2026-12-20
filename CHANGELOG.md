@@ -121,3 +121,10 @@
 - **测试**：`test/regressions.mjs` 30 → **35 条**全过：分档/组合/TDD/读代码用例齐备与断言数、同 seed 可复现/跨 seed 不同、4 个种子上 9 个参考实现全部通过且硬编码常数 ≤1/6 且原闭包 bug 必失败、LRU O(1) 断言接受 Map 实现且拒绝 O(n) 数组实现、读代码题 1 / 2-3 / 0 分与 markdown 容忍；旧计划计数断言更新为 capability 29 探针。`smoke.mjs` ALL OK（`test/fake-llm.mjs` 补了 6 个代码题的参考回复；`code-trace` 回复三行结果）。
 - **真实复测**（`qwenwork/deepseek-flash`，suites=["capability"]，codeSeed=4152779856）：**29 探针 / 29 次请求**，能力 100，全部 10 个代码题满分——`code-sumeven` 6/6、`code-reverse-words` 6/6、`code-fix` 6/6、`code-algo` 6/6、`code-fix-closure` 7/7、`code-compose-csv` 12/12、`code-tdd-chunk` 7/7、`code-lru` 功能 7/7 + O(1) 通过、`code-valid-parens` 7/7、`code-trace` 三题全对。
 - **文档**：README 更新能力套件表（29 项）、参数表加 `codeSeed`、探针数 47/50，新增「代码能力测试（`lib/code-cases.js`）」一节（10 题表、防背诵说明、难度、读代码近零成本、测试先行说明）；`lib/tools.js` 描述与参数同步（47 探针/约 50 请求、`codeSeed`）；`client.js` 的 capability 提示文案同步。
+
+## 第六轮：注释/CSV 公式注入/CRLF 测试健壮性（同日）
+
+- **撒谎的注释**（`lib/bench.js:56`）：原文写“meta 为 null … buildPlan 会按最坏情况保留未声明档位校验探针”，但 `effortProbeLevel(null)` 实际返回 null、不发该探针（`lib/run.js` 的注释与实现才是对的）。注释改为：“meta 为 null 表示声明未知（或未声明任何档位）：effortProbeLevel 返回 null，buildPlan 不会加入该探针（与 /plan 预览一致：不预留）”。同步修正 `lib/plan.js` 的 JSDoc（原写“未知时按最坏情况预留 1 个探针”）。行为零改动：计划与执行原本就一致，`/plan` 无 metas 时与 `buildPlan(options, null)` 同为 47 探针。
+- **CSV 公式注入**（`lib/store.js`）：原 `toCsv` 只做引号转义（`"` → `""`），挡不住 Excel/WPS 把 `=`、`+`、`-`、`@`、制表符、回车开头的单元格当公式执行。新增 `csvCell(value)`：字符串单元格以 `/^[=+\-@\t\r]/` 开头时**前置一个空格**后再按 CSV 规则双写引号；数值型（如 `score: -0.5`）原样输出不加空格；`a=b`、普通文本、引号文本不受影响。新增回归断言逐字符核对 `=SUM(A1:A9)`、`+1+1`、`-2+3`、`@SUM(1,2)`、`\t=1+1`、`=HYPERLINK("http://x","click")`、普通引号文本、`a=b`、负分数字。
+- **回归测试对 Windows 检出脆弱**（`test/regressions.mjs` 的 orchestrator 守卫）：原用 `src.indexOf('\n}\n', fnStart)` 定位 `runTarget` 函数体，`core.autocrlf=true` 检出为 CRLF 时匹配不到，`body` 变成整份文件量出几百行而误报。改为先 `readFileSync(...).replace(/\r\n/g, '\n')` 归一再定位，并对 `fnStart/fnEnd` 加存在性断言（找不到直接报明确信息，而不是静默量错）。实测：临时把 `lib/bench.js` 转成 CRLF（362 行）后跑修复前的测试确实失败（`runTarget closing brace not found`），修复后同一 CRLF 副本 36 条全过。
+- 回归 35 → **36 条**全过；`smoke.mjs` ALL OK；语法检查全过。README 补「CSV 导出公式注入防护」说明并把回归数更新为 36。
