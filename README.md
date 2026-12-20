@@ -67,11 +67,19 @@
 ## 开发与自测
 
 ```
-node test/smoke.mjs
-node test/regressions.mjs
+npm test                         # 依次跑下面两个
+node test/smoke.mjs               # 完整引擎冒烟（假 LLM，离线）
+node test/regressions.mjs         # 24 条回归断言（超时/中位数/burst/vm/判分/历史池/计划数）
 ```
 
 `smoke.mjs` 用 `test/fake-llm.mjs` 的假 LLM（无网络）跑完整引擎：目录解析、计时、全部能力判分、代码沙箱、落盘、CSV、运行中取消。`regressions.mjs` 针对评审问题逐条断言：超时判定、偶数样本中位数、burst 计数与预算、vm 纵深防御、summary/translate 判分、综合分跨运行一致性、稳定性缺失语义。两个测试都用 `DSH_MODEL_BENCH_ROOT` 指向临时目录，不触碰真实 profile。
+
+### 持续集成（GitHub Actions）
+
+- 工作流模板在 `ci/test.yml`（与测试一起版本管理），内容是：`actions/checkout` → `actions/setup-node@v4`（Node 22）→ 语法检查 `node --check index.js client.js lib/*.js test/*.mjs` → 校验 `package.json` 与 `locale/*.json` 是合法 JSON → 循环跑 `test/smoke.mjs`、`test/regressions.mjs`。**全部离线**：不调用真实模型、不需要任何密钥，插件本身零运行时依赖，所以没有 `npm install` 步骤；`permissions: contents: read`。
+- **启用方法**（需要一次带 `workflow` 权限的推送）：`node ci/install-workflow.mjs --push` 或 `pwsh ./ci/install-workflow.ps1 -Push`，等价于把 `ci/test.yml` 复制到 `.github/workflows/test.yml` 再提交推送。不带 `--push` 只复制到工作区。
+- 为什么没直接放在 `.github/workflows/`：当前维护令牌是 fine-grained PAT，没有 `Workflows: Read and write`（GitHub 对 `.github/workflows/*` 的创建/更新强制要求），git push 会报 `refusing to allow a Personal Access Token to create or update workflow`，Contents API 也是 403。`ci/` 下的模板与两个安装脚本已推送（commit `b4c7b68`）；克隆者跑一条上面的命令，或直接用带 `workflow` 权限的令牌推送该文件，Actions 即开始运行。
+- 约定：以后修改 CI 请改 `ci/test.yml` 再安装，避免模板与 `.github/workflows/test.yml` 漂移（若已在网页上直接创建了工作流，以网页为准或重新安装覆盖）。
 
 ## 安装与卸载
 
