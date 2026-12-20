@@ -228,22 +228,33 @@ check('numbers parses thousand separators', () => {
     assert.equal(plannedProbes(o, withMeta), plan.length);
     assert.equal(plannedRequests(o, withMeta), plan.reduce((sum, item) => sum + item.calls, 0));
     // perf: 4 档（S/M/L/ZH）× 2 次 + 2 decode + 1 burst 聚合 = 11 探针 / 4*2+2+4 = 14 请求
-    // capability: 23 探针 / 23 请求；stability: 4 json + 3 收尾 + 1 档位校验 = 8 探针 / 8 请求
+    // capability: 30 探针 / 31 请求（含多轮工具闭环 tool-loop 的 2 轮请求）；默认不含 security（默认关闭）
+    // stability: 4 json + 3 收尾 + 1 档位校验 = 8 探针 / 8 请求
     assert.equal(plan.filter((x) => x.suite === 'perf').length, 11);
     assert.equal(plan.filter((x) => x.suite === 'perf').reduce((s, x) => s + x.calls, 0), 14);
-    assert.equal(plan.filter((x) => x.suite === 'capability').length, 29);
+    assert.equal(plan.filter((x) => x.suite === 'capability').length, 30);
+    assert.equal(plan.filter((x) => x.suite === 'capability').reduce((s, x) => s + x.calls, 0), 31);
     assert.equal(plan.filter((x) => x.suite === 'stability').length, 8);
-    assert.equal(plannedProbes(o, withMeta), 11 + 29 + 8);
-    assert.equal(plannedRequests(o, withMeta), 14 + 29 + 8);
+    assert.equal(plan.filter((x) => x.suite === 'security').length, 0, 'security suite is off by default');
+    assert.equal(plannedProbes(o, withMeta), 11 + 30 + 8);
+    assert.equal(plannedRequests(o, withMeta), 14 + 31 + 8);
     // 没有声明任何档位的模型：不发档位校验探针（计划里没有它，而不是执行时才发现）
     const noEffort = buildPlan(o, { efforts: [] });
     assert.equal(noEffort.filter((x) => x.suite === 'stability').length, 7);
-    assert.equal(plannedProbes(o, { efforts: [] }), 11 + 29 + 7);
+    assert.equal(plannedProbes(o, { efforts: [] }), 11 + 30 + 7);
     // 按套件
     assert.equal(plannedProbes(resolveOptions({ suites: ['perf'] })), 11);
     assert.equal(plannedRequests(resolveOptions({ suites: ['perf'] })), 14);
     assert.equal(plannedProbes(resolveOptions({ suites: ['stability'], stabilityRepeats: 4 }), withMeta), 8);
     assert.equal(plannedRequests(resolveOptions({ suites: ['stability'], stabilityRepeats: 4 }), withMeta), 8);
+    // 显式勾选 security：5 个安全/鲁棒性探针，各 1 请求
+    const sec = buildPlan(resolveOptions({ suites: ['security'] }), withMeta);
+    assert.equal(sec.length, 5);
+    assert.equal(sec.reduce((s, x) => s + x.calls, 0), 5);
+    // 能力方差模式：weight ≥ 2 的头部用例重复取 2 次 → 探针数不变，请求数增加（多轮工具闭环本身 2 轮）
+    const varPlan = buildPlan(resolveOptions({ suites: ['capability'], capabilityVariance: true }), withMeta);
+    assert.ok(varPlan.some((x) => x.params?.repeats === 2), 'weight>=2 cases repeat twice');
+    assert.ok(varPlan.reduce((s, x) => s + x.calls, 0) > buildPlan(resolveOptions({ suites: ['capability'] }), withMeta).reduce((s, x) => s + x.calls, 0));
   });
   check('executor follows the plan exactly: probe labels/order and counts match buildPlan', async () => {
     const o = resolveOptions({ suites: ['perf', 'capability', 'stability'], repeats: 1, stabilityRepeats: 2, burst: 2, gapMs: 0, timeoutMs: 4000, budgetRequests: 500, longContextChars: 4000 });

@@ -7,16 +7,21 @@
  */
 import { RunStore, benchPaths, toCsv } from './lib/store.js';
 import { buildPlan, createRunner, resolveOptions } from './lib/run.js';
+import { ALL_SUITES } from './lib/plan.js';
 import { registerWeb } from './lib/web.js';
 import { registerTools } from './lib/tools.js';
 import { DEFAULT_OPTIONS } from './lib/bench.js';
+import { toMarkdown, toHtml } from './lib/report.js';
+import { uiDictionaries } from './lib/locale.js';
+import { targetHistory, compareTargets } from './lib/insights.js';
 
 export const PACKAGE_NAME = '@local/dsh-model-bench';
 export const PLUGIN_ID = 'dsh-model-bench';
 export const name = PLUGIN_ID;
 export const inject = ['llm'];
 
-const KNOWN_SUITES = DEFAULT_OPTIONS.suites;
+// 可配置的全部套件（含默认关闭的 security）：normalizeDefaults 校验 suites 时不能把 security 过滤掉。
+const KNOWN_SUITES = ALL_SUITES;
 
 function resolveConfig(raw = {}) {
   return {
@@ -55,7 +60,7 @@ function findEntry(editor, packageName, id) {
 export function apply(ctx, config) {
   const logger = ctx.logger ?? console;
   let current = resolveConfig(config);
-  const store = new RunStore(process.env, { keepRuns: current.keepRuns });
+  const store = new RunStore(process.env, { keepRuns: current.keepRuns, logger });
   const runner = createRunner(ctx, store);
   logger.info?.(`[${name}] 评测数据目录 ${benchPaths(process.env).root}`);
 
@@ -65,7 +70,13 @@ export function apply(ctx, config) {
     const entry = findEntry(editor, PACKAGE_NAME, PLUGIN_ID);
     const raw = entry?.options?.config ?? {};
     current = resolveConfig(raw);
-    return { defaults: current.defaults, keepRuns: current.keepRuns, autoOpenSidebar: current.autoOpenSidebar, paths: benchPaths(process.env) };
+    const locale = uiDictionaries();
+    return {
+      defaults: current.defaults, keepRuns: current.keepRuns, autoOpenSidebar: current.autoOpenSidebar,
+      paths: benchPaths(process.env),
+      // 界面词典来自包内 locale/*.json 的 ui 字段（唯一来源）；客户端不再内联整份字典。
+      locale: { zh: locale.zh ?? {}, en: locale.en ?? {} },
+    };
   }
 
   async function saveSettings(body) {
@@ -87,6 +98,13 @@ export function apply(ctx, config) {
     settings: readSettings,
     saveSettings,
     toCsv,
+    toMarkdown,
+    toHtml,
+    // 历史趋势点（某渠道 + 模型的三轴成绩）与同轮双目标对比。
+    history: (runs, query) => targetHistory(runs, query),
+    compare: (run, keyA, keyB) => compareTargets(run, keyA, keyB),
+    // GET /settings 里顺带下发界面词典，客户端启动时注册到宿主 locale。
+    locale: () => uiDictionaries(),
     // 与真实执行同一份计划：buildPlan 是唯一清单，这里只做汇总。metas 为每个已选目标的声明（efforts）；
     // 缺省（未知）时按无档位声明计（不含条件档位校验探针），与实际执行一致。
     planned(body = {}) {

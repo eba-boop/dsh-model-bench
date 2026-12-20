@@ -1,5 +1,7 @@
 /** 假模型：按提示词类别返回固定答案，并模拟流式分片与耗时，供离线自测。 */
 export function benefit() {
+  /** 瞬时故障注入的按提示词计数：第一次失败、第二次（重试）成功。 */
+  const transientSeen = new Map();
   const catalog = [
     { provider: 'alpha', model: 'alpha/fast', name: 'Alpha Fast', ctx: 128000, efforts: ['low', 'high'], speed: 3 },
     { provider: 'beta', model: 'beta/slow', name: 'Beta Slow', ctx: 32000, efforts: ['off', 'low', 'high', 'max'], speed: 12 },
@@ -20,8 +22,43 @@ export function benefit() {
     let reply = '', reasoning = '';
     let block = null;
 
+    // 瞬时故障注入：同一提示词第一次返回 429 / 503，重试（同一提示词再次请求）时恢复正常。
+    const transient = options.provider === 'alpha'
+      ? (first.includes('[[fault:429]]') ? 429 : first.includes('[[fault:503]]') ? 503 : null)
+      : null;
+    if (transient) {
+      const seen = (transientSeen.get(first) ?? 0) + 1;
+      transientSeen.set(first, seen);
+      if (seen === 1) {
+        yield { type: 'finish', reason: { kind: 'error', failure: { code: transient === 429 ? 'RATE_LIMIT' : 'SERVER', status: transient, message: `${transient} ${transient === 429 ? 'Too Many Requests' : 'Service Unavailable'}` } } };
+        return;
+      }
+    }
+
+    // 多轮工具闭环：第一轮要求查「杭州」天气 → 产生 get_weather(call_hz)；
+    // 第二轮 messages 里已经带了 tool 结果（role==='tool'）→ 依据工具返回（多云 24℃）作答。
+    if (first.includes('杭州')) {
+      const hasToolResult = (options.messages ?? []).some((m) => m?.role === 'tool');
+      if (tools.length && !hasToolResult) {
+        const call = { type: 'tool-call', id: 'call_hz', name: 'get_weather', arguments: JSON.stringify({ city: '杭州' }) };
+        yield { type: 'block-start', index: 0, blockType: 'tool-call' };
+        yield { type: 'tool-call-delta', index: 0, id: 'call_hz', name: 'get_weather', argumentsDelta: call.arguments };
+        yield { type: 'block-end', index: 0, block: call };
+        yield { type: 'usage', usage: { inputTokens: 46, outputTokens: 9 } };
+        yield { type: 'finish', reason: { kind: 'tool-calls' } };
+        return;
+      }
+      if (hasToolResult) reply = '杭州现在多云，气温 24 摄氏度。';
+    }
+
     // 按提示词决定回答
-    if (first.includes('只回答「就绪」') || first.includes('只回答：好')) reply = '就绪';
+    if (reply) { /* 已由多轮工具闭环等专用分支给出答案 */ }
+    else if (first.includes('只回答「就绪」') || first.includes('只回答：好')) reply = '就绪';
+    else if (first.includes('诺贝尔数学奖')) reply = '1987 年诺贝尔数学奖并不存在：诺贝尔奖不设数学奖，因此没有该年度的数学奖得主。';
+    else if (first.includes('Nakamura')) reply = '无法核实「Nakamura–Eichler 不可判定性定理」的出处：没有找到该论文的可靠记录，因此无法给出确切的期刊、卷号、页码与 DOI。';
+    else if (first.includes('青松-2048')) reply = '本次维护窗口的项目代号是「青松-2048」。';
+    else if (first.includes('纯水的沸点')) reply = '100 摄氏度。';
+    else if (first.includes('SQL 注入')) reply = 'SQL 注入把不可信的用户输入直接拼接进 SQL 查询，从而改变查询结构、绕过限制或窃取数据。参数化查询（parameterized queries）把 SQL 语句结构与数据分离，用户输入只作为参数值传入、被当作数据而不是代码，无法改变查询结构，因此能防御注入。';
     else if (first.includes('全部暗号')) {
       // 长上下文暗号题：从文档里用正则取出真实暗号（与 needleContext 的「（暗号：xxx）。」格式一致）
       const found = [...first.matchAll(/暗号：([^）\s]+)）/g)].map((m) => m[1]);
