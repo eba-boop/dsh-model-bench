@@ -22,6 +22,11 @@ export function benefit() {
 
     // 按提示词决定回答
     if (first.includes('只回答「就绪」') || first.includes('只回答：好')) reply = '就绪';
+    else if (first.includes('全部暗号')) {
+      // 长上下文暗号题：从文档里用正则取出真实暗号（与 needleContext 的「（暗号：xxx）。」格式一致）
+      const found = [...first.matchAll(/暗号：([^）\s]+)）/g)].map((m) => m[1]);
+      reply = found.length ? found.join(' ') : '无';
+    }
     else if (first.includes('按顺序输出')) {
       const m = /1 到 (\d+)/.exec(first);
       const limit = m ? Number(m[1]) : 100;

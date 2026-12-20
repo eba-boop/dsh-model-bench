@@ -30,7 +30,9 @@
     "lib/*.js",
     "locale/*.json",
     "icon.svg",
-    "README.md"
+    "README.md",
+    "lib/suites/*.js",
+    "CHANGELOG.md"
   ],
   "dsh": {
     "bundle": {

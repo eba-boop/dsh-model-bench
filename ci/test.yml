@@ -1,4 +1,4 @@
-﻿# Offline CI template (source of truth: ci/test.yml -> installed to .github/workflows/test.yml by ci/install-workflow.ps1).
+# Offline CI template (source of truth: ci/test.yml -> installed to .github/workflows/test.yml by ci/install-workflow.ps1).
 # Syntax check, then run every test suite under test/ (fake LLM, no network, no secrets).
 # It never calls a real model: test/fake-llm.mjs stands in for ctx.llm and tests write only to
 # a temporary DSH_MODEL_BENCH_ROOT.
@@ -30,7 +30,7 @@ jobs:
       # The plugin itself has zero runtime dependencies and needs no install step.
       - name: Syntax check
         run: |
-          for f in index.js client.js lib/*.js test/*.mjs; do
+          for f in index.js client.js lib/*.js lib/suites/*.js test/*.mjs; do
             node --check "$f" || exit 1
           done
 

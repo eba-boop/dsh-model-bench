@@ -6,7 +6,7 @@
  * 插件不读取也不保存任何 API Key，不写会话日志，评测记录只落在 <DSH_HOME>/model-bench。
  */
 import { RunStore, benchPaths, toCsv } from './lib/store.js';
-import { createRunner, plannedProbes, plannedRequests, resolveOptions } from './lib/run.js';
+import { buildPlan, createRunner, resolveOptions } from './lib/run.js';
 import { registerWeb } from './lib/web.js';
 import { registerTools } from './lib/tools.js';
 import { DEFAULT_OPTIONS } from './lib/bench.js';
@@ -87,13 +87,24 @@ export function apply(ctx, config) {
     settings: readSettings,
     saveSettings,
     toCsv,
-    // 与真实执行同一套公式：探针数（进度条分母）与请求数（按钮旁估算）分开计量，客户端不再自算。
+    // 与真实执行同一份计划：buildPlan 是唯一清单，这里只做汇总。metas 为每个已选目标的声明（efforts）；
+    // 缺省（未知）时按无档位声明计（不含条件档位校验探针），与实际执行一致。
     planned(body = {}) {
       const options = resolveOptions({ ...current.defaults, ...(body.options ?? {}) });
-      const targets = Math.max(1, Math.min(50, Math.round(Number(body.targets) || 1)));
-      const probes = plannedProbes(options);
-      const requests = plannedRequests(options);
-      return { probes, requests, targets, totalProbes: probes * targets, totalRequests: requests * targets, options };
+      const metas = Array.isArray(body.metas) && body.metas.length
+        ? body.metas.slice(0, 50).map((m) => (m && Array.isArray(m.efforts) ? { efforts: m.efforts } : null))
+        : null;
+      const count = metas ?? Array.from({ length: Math.max(1, Math.min(50, Math.round(Number(body.targets) || 1))) }, () => null);
+      let totalProbes = 0, totalRequests = 0;
+      for (const meta of count) {
+        const plan = buildPlan(options, meta);
+        totalProbes += plan.length;
+        totalRequests += plan.reduce((sum, item) => sum + item.calls, 0);
+      }
+      const targets = count.length;
+      const probes = Math.round(totalProbes / targets);
+      const requests = Math.round(totalRequests / targets);
+      return { probes, requests, targets, totalProbes, totalRequests, exact: Boolean(metas), options };
     },
   });
 

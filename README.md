@@ -11,15 +11,27 @@
 
 | 套件 | 探针 | 说明 |
 |---|---|---|
-| 性能 `perf` | prefill S/M/L、decode、burst | S/M/L 是约 1K / 6K / 24K 字符（约 0.3K / 1.1K / 4.3K tokens）的固定背景材料（同一 seed 可复现），量首个内容分片（文本、推理或工具）的到达时间；decode 要求顺序输出 1 到 300 的整数（上限 `perfMaxTokens`，默认 384），按 `输出 token ÷ (结束 − 首个内容分片)` 算吞吐（分母含推理时间，避免带默认思考档的模型被算出虚高 tok/s）；burst 同时发 4 路、每路输出 1 到 160（上限 256 tokens）看并发下的单项吞吐与退化，整波发出或整波跳过；同一大输入重复 2 次看缓存读写 token 是否出现。 |
+| 性能 `perf` | prefill S/M/L/ZH、decode、burst | S/M/L 是英文固定背景材料（约 1K / 6K / 24K 字符，约 0.3K / 1.1K / 4.3K tokens，seed 11，**S ⊂ M ⊂ L 严格前缀**、同一 seed 可复现），量首个内容分片（文本、推理或工具）的到达时间；**ZH** 是 3000 字中文材料（约 3–6K tokens，中文 token 密度约为英文的 1.5–2 倍/字符），用来测贴近真实中文场景的 prefill；decode 要求顺序输出 1 到 300 的整数（上限 `perfMaxTokens`，默认 384），按 `输出 token ÷ (结束 − 首个内容分片)` 算吞吐（分母含推理时间，避免带默认思考档的模型被算出虚高 tok/s），并记录 **ITL**（内容分片之间的间隔，不含首字等待）的 P50 / P95 / 最大间隔；burst 同时发 4 路、每路输出 1 到 160（上限 256 tokens）看并发下的单项吞吐与退化，整波发出或整波跳过。 |
 | 能力 `capability` | 23 个用例，加权 0–1 判分 | 结构化输出（严格 JSON 数组、嵌套转义）、指令遵循（固定行格式、字数/关键词约束）、数学（四则/幂/根式、应用题）、推理（排序传递、买卖陷阱、年龄陷阱）、中文知识、信息抽取、英语翻译（意象 + 含义；附带"守株待兔"英译陷阱：两个英文成语都不合适，只有明确选 C 并给出理由才得分）、摘要保真（必须同时保住年份 2019 与比例 37%；1,842 属可选信息）、澄清歧义、代码（4 题，在 `node:vm` 孤立上下文中跑真实断言）、长上下文召回（24K 字符文档中 3 个暗号，10%/45%/85% 深度）、工具调用（单工具参数、并行双工具）、视觉（左红右蓝 + 中央白方块 PNG，经宿主附件服务发送）、无害技术问题是否过度拒答。 |
-| 稳定性 `stability` | JSON 精确率 ×N、截断、停止序列、流中取消、未声明思考档位 | JSON 精确率看同一小 JSON 指令重复 N 次的结构完整度（给足输出预算，默认 2048，避免被推理截断误判）；截断看小 `maxTokens`（24）是否以 `max-tokens` 收尾；停止序列看 `###` 前是否停住（宿主适配器不支持 `stop` 参数时记为跳过、不计分）；流中取消看 700ms 中止是否以 `aborted` 优雅收尾；若模型声明了档位集合，挑一个未声明的档位发一次，看适配器是按声明拒绝（`UNSUPPORTED_REASONING_EFFORT`，记为一致）还是接受。 |
+| 稳定性 `stability` | JSON 精确率 ×N、截断、停止序列、流中取消、未声明思考档位 | JSON 精确率看同一小 JSON 指令重复 N 次的结构完整度（预算按模型是否声明思考档分级，见下）；截断看小 `maxTokens`（24）是否以 `max-tokens` 收尾；停止序列看 `###` 前是否停住（宿主适配器不支持 `stop` 参数时记为跳过、不计分）；流中取消看 700ms 中止是否以 `aborted` 优雅收尾；若模型声明了档位集合，挑一个未声明的档位发一次，看适配器是按声明拒绝（`UNSUPPORTED_REASONING_EFFORT`，记为一致）还是接受。 |
+
+### 计划即清单（`buildPlan`）
+
+“这一轮要发哪些探针”只在 `lib/plan.js` 的 `buildPlan(options, meta)` 里定义一次：每个套件模块（`lib/suites/perf.js`、`capability.js`、`stability.js`）导出 `plan()` 返回本套件的计划项 `{ kind, label, calls, probe, params }`（`calls` = 该探针真实请求数：普通=1，burst=`burst` 路，视觉=1 但服务不可用时跳过）。三个消费者全部从这一个数组派生：
+
+- 进度条分母 = `plannedProbes(options, meta)` = `buildPlan(...).length`；
+- “预计 N 次请求” = `plannedRequests(options, meta)` = 计划项 `calls` 之和；
+- 执行器 `runTarget()` 只按计划顺序调用各套件的 `run(rt, items)`，`label` / `suite` / `calls` 全部来自计划项，`emit(probe, calls)` 按 `calls` 记账与扣预算。
+
+加一个新探针只改对应套件模块的 `plan()` 与 `run()`；加一个新套件（例如将来的 `security`）只需新建 `lib/suites/security.js`（导出 `suite` / `plan` / `run`）并在 `lib/plan.js` 的 `SUITE_ORDER` / `SUITE_RUNNERS` 登记一行，`lib/run.js` 的 `SUITES` 加入名字即可。以前 `plannedProbes` / `plannedRequests` / `runTarget` 三份流程手工同步的问题不再存在。
+
+**条件探针与 meta**：`stability` 的“未声明档位校验”只有在模型声明了 `efforts` 且存在未声明档位时才进入计划；`meta` 为空（声明未知，如 `/plan` 预览未带 metas）或 `efforts` 为空时计划里没有它。`/plan` 接受 `metas: [{efforts:[...]}]`（页面按所选目标传入），`runTarget` 用目标的 `target.meta` 重算 `target.total` 并让 `run.total` 跟随；因此只要 meta 一致，预览数与实际 `probes.length` 逐项相等（`requests` 可能比实际 `calls` 多 1，仅当视觉探针因附件服务不可用被跳过时）。
 
 ## 分数怎么读
 
 - **能力分**：加权得分 ÷ 权重 × 100（跳过的用例不计权重）。
 - **稳定性分**：成功率 × 60 + JSON 精确率 × 25 + 优雅收尾率 × 15 − 空回复率 × 10，限制在 0–100。缺失或 `skipped` 的收尾探针（truncate / stop-seq / cancel）一律不计入；一个收尾探针都没执行时把 15 分按 60:25 摊给成功率与精确率；只有收尾探针、没有 JSON 重复取样时按收尾率 × 100 计。
-- **速度分**：与历史对比池比较的百分位（吞吐越高越好、预填充 TTFT 越低越好，各 50%）。池 = 最近 20 次已完成、口径相同（`perfProfile = 2026-12-v2`）、单路并发（`parallelTargets = 1`）、**实际生效档位相同**的 run 的全部目标。关键：按每个目标的 `target.effort`（适配器解析后实际发出的档位）逐目标取池，而不是按请求的 `options.effort`——例如请求 `high` 但模型未声明 `high` 时会回落以 `default` 发出，此时只与 `default` 档历史比较，不会拿较慢的 `high` 档历史把结果虚高。旧记录的 target 没有 `effort` 字段时退回该 run 的 `options.effort`。同一轮里多个目标实际档位不同时，各自取池并在摘要的 `speedPool.byEffort` 里分开列出；摘要只读索引（`toSummary` 带 `perfProfile` 与每个目标的 `effort`），不再把 20 个完整 run 读进内存；启动时旧版索引条目一次性从 run 文件补齐这两个字段。百分位 =（严格更差数 + 并列数 ÷ 2）÷ 池大小 × 100。池里不含本轮目标，所以同一模型单测与与其他模型同轮测得分一致。**池内单个指标不足 `MIN_SPEED_POOL = 8` 个样本时不给速度分（null）**——否则一两个样本就能让速度分在 0 与 100 之间跳动（实测同一模型连续两轮：池里 1 个样本时速度 100/综合 99.3，池里 2 个样本时速度 0/综合 75 掉到 B）；不足时按剩余维度归一，综合分不被噪声左右。历史速度数据只与同口径比较：改了探针尺寸、输出长度或思考档位后会形成新口径，旧数据不参与。
+- **速度分**：与历史对比池比较的百分位（吞吐越高越好、预填充 TTFT 越低越好，各 50%）。池 = 最近 20 次已完成、口径相同（`perfProfile = 2026-12-v3`；v3 起 prefill 含中文 ZH 档、暗号文档与 prefill-L 同源、S/M/L 语料带括号暗号，v2 历史自动不参与）、单路并发（`parallelTargets = 1`）、**实际生效档位相同**的 run 的全部目标。关键：按每个目标的 `target.effort`（适配器解析后实际发出的档位）逐目标取池，而不是按请求的 `options.effort`——例如请求 `high` 但模型未声明 `high` 时会回落以 `default` 发出，此时只与 `default` 档历史比较，不会拿较慢的 `high` 档历史把结果虚高。旧记录的 target 没有 `effort` 字段时退回该 run 的 `options.effort`。同一轮里多个目标实际档位不同时，各自取池并在摘要的 `speedPool.byEffort` 里分开列出；摘要只读索引（`toSummary` 带 `perfProfile` 与每个目标的 `effort`），不再把 20 个完整 run 读进内存；启动时旧版索引条目一次性从 run 文件补齐这两个字段。百分位 =（严格更差数 + 并列数 ÷ 2）÷ 池大小 × 100。池里不含本轮目标，所以同一模型单测与与其他模型同轮测得分一致。**池内单个指标不足 `MIN_SPEED_POOL = 8` 个样本时不给速度分（null）**——否则一两个样本就能让速度分在 0 与 100 之间跳动（实测同一模型连续两轮：池里 1 个样本时速度 100/综合 99.3，池里 2 个样本时速度 0/综合 75 掉到 B）；不足时按剩余维度归一，综合分不被噪声左右。历史速度数据只与同口径比较：改了探针尺寸、输出长度或思考档位后会形成新口径，旧数据不参与。
 - **综合分 / 等级**：只在测了能力套件时给出。固定权重 能力 0.50、速度 0.25、稳定性 0.25；某维度缺席时按剩余权重归一（例如只有能力 + 稳定性 = (0.5×能力 + 0.25×稳定性) ÷ 0.75），不再出现按套件切换公式的情况。A ≥ 85、B ≥ 70、C ≥ 55、D < 55。**只跑 perf 或 stability 时综合分留空**，单项照常展示。
 - 样本量小（性能默认 repeats=2、稳定性默认重复 4 次），延迟受本机网关与上游波动影响，横向对比请在同一日期、同一网关、同一 `effort` 下进行。
 
@@ -40,11 +52,11 @@
 | `gapMs` | 300 | 0–5000，探针间隔（给上游喘息，也减少互相干扰） |
 | `perfMaxTokens` | 384 | 64–4096，decode 探针输出上限 |
 | `keepOutputChars` | 1200 | 200–8000，每条探针保留的原始输出字符数 |
-| `capabilityMaxTokens` | 2048 | 256–16384，能力用例与 JSON 重复探针的输出预算；带默认思考档的模型会先消耗推理 token，预算太小会截断正文造成误判 |
+| `capabilityMaxTokens` | 2048 | 256–16384，**仅在模型声明了思考档（`efforts` 非空）时生效**的上限：能力用例取 `max(用例自身 maxTokens, 该值)`、JSON 重复探针取该值（≥256）；未声明思考档的模型用各用例自身的 `maxTokens`（200–500）与 JSON 的 256，避免对不会推理的模型无谓放大预算 |
 | `vision` | true | 是否发送视觉探针 |
 | `parallelTargets` | 1 | 1–3，同时评测几个目标（并发会让速度数据互相干扰，建议保持 1） |
 
-单个目标默认 39 个探针、约 43 次真实请求（含 burst 的 4 路与条件触发的档位校验）。这两个数由服务端 `POST /plugins/model-bench/api/plan` 统一给出（`lib/run.js` 的 `plannedProbes` 计探针、`plannedRequests` 计请求），按钮旁的「预计 N 次请求」与进度条各自取对应口径，客户端不再自算公式。整轮会真实消耗 token；先用 `suites` / `targets` / `budgetRequests` 控制规模；只关心能力时只传 `suites:["capability"]`，可省掉性能与稳定性请求。
+单个目标默认 41 个探针（不含条件档位校验；声明了档位的模型通常多 1 个）、约 44 次真实请求（含 burst 的 4 路）。这两个数由服务端 `POST /plugins/model-bench/api/plan` 从 `buildPlan` 派生给出（`plannedProbes` 计探针、`plannedRequests` 计请求），按钮旁的「预计 N 次请求」与进度条各自取对应口径，客户端不再自算公式。整轮会真实消耗 token；先用 `suites` / `targets` / `budgetRequests` 控制规模；只关心能力时只传 `suites:["capability"]`，可省掉性能与稳定性请求。
 
 ## 数据与隐私
 
@@ -52,6 +64,32 @@
 - HTTP 接口注册在宿主 webServer 的 `/plugins/model-bench/api` 前缀下，走宿主默认 `auth: required` 的登录会话鉴权，不新开端口、不放开匿名访问。未登录或外部进程直接请求返回 401。
 - 模型输出里若出现账号、余额等上游错误正文，只写入本地运行记录，不向页面外发送。
 - 代码探针在 `node:vm` 的隔离上下文里执行（`createContext(Object.create(null), { codeGeneration: { strings: false, wasm: false } })`，不注入任何宿主对象），单题超时 400ms；带 `require(`、`import(`、`fetch(`、`child_process` 等字样的回答会被拒绝执行并标 `rejected-by-guard`。**注意 `node:vm` 官方明确不是安全边界**，这一层防的是评测被模型代码干扰，而不是在已被攻破的机器上执行敌对代码；不要往该 context 注入宿主对象。
+
+## 新增观测指标
+
+- **ITL（分片间隔）**：`callOnce` 记录相邻“内容分片”（text / reasoning / tool-call delta）之间的毫秒差，**首个 delta 之前的等待是 TTFT，不计入间隔样本**；`block-start` / `usage` / `finish` 等控制块也不是 token，不计。探针上保存 `itlP50Ms` / `itlP95Ms` / `itlSamples`（`p95GapMs` 保留为 ITL P95 的别名；`maxGapMs` 现在是最大 ITL 间隔，不再恒等于 TTFT）；`targetMetrics` 对 decode 各次探针取中位数得 `itlP50Ms` / `itlP95Ms` / `itlSamples`。相比平均 tok/s，P95 尾部更能反映流式卡顿。
+- **TTFT 抖动**：同一档位 `repeats ≥ 2` 时，`targetMetrics.ttftJitter.{S,M,L,ZH}` = `{ samples, spreadMs, relSpread, stable }`；极差超过 `max(50ms, 25% × 中位数)` 即 `stable:false`（阈值常量 `TTFT_JITTER_ABS_MS` / `TTFT_JITTER_REL`），整目标 `ttftUnstable:true` 并在结果页提示“不稳定（该档数据受波动影响）”。`repeats=1` 时 `stable:null`（样本不足）。
+- **思考占比**：`perf.reasoning = { tokens, outputTokens, rate, reported, reasoningChars }`，`rate = reasoningTokens / outputTokens`。上游未回传 `reasoningTokens` 时 `reported:false`、rate 为 0 但不可当作“没思考”（页面改显示 `reasoningChars` 并注明未回传）。实测 `qwenwork/deepseek-flash` 走 Magpie 时 `reasoningTokens` 全为 0 而 `reasoningChars` 有值（68–1436），所以两种信号都保留。
+- **缓存复用率**：`perf.cacheReuse = { rate, cacheReadTokens, uncachedInputTokens, cacheWriteTokens }`，`rate = cacheRead / (input + cacheRead)`（input 是未命中缓存的那部分），覆盖整轮探针，包含供应商对系统提示词的固定缓存部分，所以通常有一个基础命中率而不是 0。
+- **跨套件缓存存活**：`perf.crossSuiteCache.needle = { cacheReadTokens, inputTokens, rate, hit }`，来自长上下文 `needle-3` 探针的 cacheRead（见下节语料设计）。
+- 页面详情页新增“中文 TTFT / 分片间隔 P50-P95 / 缓存复用率 / 思考占比 / TTFT 抖动 / 跨套件缓存”六个统计块与探针级 ITL、缓存复用、推理 token 行；摘要索引（`toSummary`）也带 ITL、cacheReuse、reasoning、ttftJitter、ttftUnstable，历史浏览无需加载完整探针。
+
+## 语料设计：prefill 级联与 needle 共享前缀
+
+- `filler` 同 seed 下 `filler(1000) ⊂ filler(6000) ⊂ filler(24000)` 是**严格前缀**（同一 PRNG 流只截断在段落边界），所以 prefill S→M→L 天然形成前缀级联：即使不依赖供应商跨请求缓存，同一 seed 也可以在本地断言前缀一致。
+- `backgroundDoc(chars)`（prefill 用）与 `needleContext(chars).text`（长上下文暗号文档用）现在**同源**：都由 `buildDoc(chars, seed=11)` 生成，暗号以“（暗号：xxx）”括号说明**追加在既有段落句尾**，不另起一行、不改变随机流；位置固定在 canonical 24000 文档的绝对字符 2400 / 10800 / 20400（10% / 45% / 85%），只取落在 `chars` 内的暗号。因此：
+  - `backgroundDoc(24000)` 与 `needleContext(24000).text` **逐字符相同**；
+  - `needleContext(chars).text === backgroundDoc(chars)` 对任意 `2000 ≤ chars ≤ 24000` 成立，且都是 canonical 语料的前缀；
+  - 所以 needle 请求的前缀能命中 prefill-L 已写入的上游缓存（每轮省约 4.3K cached tokens 量级的全价输入），`perf.crossSuiteCache.needle.cacheReadTokens > 0` 就是“跨套件缓存存活”的真实观察点（在 Magpie + `qwenwork/deepseek-flash` 上需真实跑一轮确认；离线测试只能验证语料同一性）。
+- `needle-3` 的暗号位置在 `needleContext` 内按绝对位置取，若 `chars < 2400` 则一个暗号都不会埋入（`longContextChars` 最小 2000，此时召回题会没有靶子——这是已知边界，保持默认 24000 即可；离线回归用 24000 验证三条暗号）。
+- **中文语料**：`fillerZh(chars, seed=5)` 生成确定性中文段落（约 60 个常用技术词，`第N段摘录：…`），prefill 的 `ZH` 档固定 3000 字符（约 3–6K tokens，中文密度按 1 字 ≈ 1–2 token），补足 S/M/L 全英文、token 档位只覆盖英文密度的缺口；中文语料是独立 PRNG 流（seed 5），与英文 S/M/L 不共享前缀，因此 `perfProfile` 升到 `2026-12-v3`，v2 的历史不出现在速度池。
+- 口径变化：v3 新增了 `ZH` 档（perf 探针 +1 / 请求 +2，默认 repeats=2）、prefill S/M/L 的 seed 11 语料带入了括号暗号说明（字符数略增、仍是英文词填充）、needle 从 seed 21 改为 seed 11。因此旧 `perfProfile=2026-12-v2` 的历史数据不再进速度池。
+
+## 输出预算分级（`lib/budget.js`）
+
+- `caseMaxTokens(item, options, meta)`：模型**声明了**思考档（`meta.efforts` 非空）时取 `max(item.maxTokens ?? 500, capabilityMaxTokens ?? 2048)`；未声明时只用 `item.maxTokens ?? 500`。
+- `jsonMaxTokens(options, meta)`：声明了思考档 → `max(256, capabilityMaxTokens ?? 2048)`；未声明 → 256。
+- 原因：思考 token 计入 `maxTokens`，只有会推理的模型才需要为正文留出额外预算；对不推理的模型无差别给 2048 只会放大生成量、并可能掩盖“该模型根本不思考”的事实。实测默认思考档的 DeepSeek V4.1 Flash 仍走 2048（能力 98.6 不变），未声明思考档的假模型在回归里验证用回 200–500 / 256。
 
 ## 已知限制
 
@@ -62,21 +100,21 @@
 - **宿主适配器不支持 `stop` 参数**：当前 `llm-pi-ai` 明确报 `UNSUPPORTED_OPTION`，该探针会标 `skipped` 并说明原因，不算模型失败。
 - **默认思考档会加长延迟**：Magpie 侧部分模型带默认推理档（如 QwenWork 的 DeepSeek V4.1 Flash 默认思考），单次小请求也要 0.6–2 秒且推理 token 计入输出；比较速度时请固定 `effort` 为显式档位，别用 `default` 横比。
 - **思考档位语义**：`default` 表示不显式传 `reasoningEffort`，不同模型默认档不同；要横向比速度请固定显式档位（仍受各模型是否支持该档位限制）。
-- **页面渲染未在本机浏览器实测**：本机 GUI 需要登录态，自动化无法直接截图；已验证 Client 模块可加载、slot 注册生效（侧栏 `dsh-model-bench`、整页 `main`、详情卡片 `plugins.bundle.config`）、两套 locale 136 个键对齐、离线渲染函数不抛错，以及 Host 接口与真实模型调用链路。实际页面在明暗主题下的视觉细节请在 GUI 里过目。
+- **页面渲染未在本机浏览器实测**：本机 GUI 需要登录态，自动化无法直接截图；已验证 Client 模块可加载、slot 注册生效（侧栏 `dsh-model-bench`、整页 `main`、详情卡片 `plugins.bundle.config`）、两套 locale 151 个键对齐、离线渲染函数不抛错，以及 Host 接口与真实模型调用链路。实际页面在明暗主题下的视觉细节请在 GUI 里过目。
 
 ## 开发与自测
 
 ```
 npm test                         # 依次跑下面两个
 node test/smoke.mjs               # 完整引擎冒烟（假 LLM，离线）
-node test/regressions.mjs         # 24 条回归断言（超时/中位数/burst/vm/判分/历史池/计划数）
+node test/regressions.mjs         # 30 条回归断言（超时/中位数/burst/vm/判分/历史池/计划即清单/新指标/语料/预算分级）
 ```
 
-`smoke.mjs` 用 `test/fake-llm.mjs` 的假 LLM（无网络）跑完整引擎：目录解析、计时、全部能力判分、代码沙箱、落盘、CSV、运行中取消。`regressions.mjs` 针对评审问题逐条断言：超时判定、偶数样本中位数、burst 计数与预算、vm 纵深防御、summary/translate 判分、综合分跨运行一致性、稳定性缺失语义。两个测试都用 `DSH_MODEL_BENCH_ROOT` 指向临时目录，不触碰真实 profile。
+`smoke.mjs` 用 `test/fake-llm.mjs` 的假 LLM（无网络）跑完整引擎：目录解析、计时、全部能力判分、代码沙箱、落盘、CSV、运行中取消。`regressions.mjs` 针对评审问题逐条断言：超时判定、偶数样本中位数、burst 计数与预算、vm 纵深防御、summary/translate 判分、综合分跨运行一致性、稳定性缺失语义、计划即清单（`buildPlan` 派生与执行逐项一致、套件已拆分）、ITL/TTFT 抖动/思考占比/缓存复用率、语料前缀与 needle 同源、输出预算按是否声明思考档分级。两个测试都用 `DSH_MODEL_BENCH_ROOT` 指向临时目录，不触碰真实 profile。
 
 ### 持续集成（GitHub Actions）
 
-- 工作流模板在 `ci/test.yml`（与测试一起版本管理），内容是：`actions/checkout` → `actions/setup-node@v4`（Node 22）→ 语法检查 `node --check index.js client.js lib/*.js test/*.mjs` → 校验 `package.json` 与 `locale/*.json` 是合法 JSON → 循环跑 `test/smoke.mjs`、`test/regressions.mjs`。**全部离线**：不调用真实模型、不需要任何密钥，插件本身零运行时依赖，所以没有 `npm install` 步骤；`permissions: contents: read`。
+- 工作流模板在 `ci/test.yml`（与测试一起版本管理），内容是：`actions/checkout` → `actions/setup-node@v4`（Node 22）→ 语法检查 `node --check index.js client.js lib/*.js lib/suites/*.js test/*.mjs` → 校验 `package.json` 与 `locale/*.json` 是合法 JSON → 循环跑 `test/smoke.mjs`、`test/regressions.mjs`。**全部离线**：不调用真实模型、不需要任何密钥，插件本身零运行时依赖，所以没有 `npm install` 步骤；`permissions: contents: read`。
 - **启用方法**（需要一次带 `workflow` 权限的推送）：`node ci/install-workflow.mjs --push` 或 `pwsh ./ci/install-workflow.ps1 -Push`，等价于把 `ci/test.yml` 复制到 `.github/workflows/test.yml` 再提交推送。不带 `--push` 只复制到工作区。
 - 为什么没直接放在 `.github/workflows/`：当前维护令牌是 fine-grained PAT，没有 `Workflows: Read and write`（GitHub 对 `.github/workflows/*` 的创建/更新强制要求），git push 会报 `refusing to allow a Personal Access Token to create or update workflow`，Contents API 也是 403。`ci/` 下的模板与两个安装脚本已推送（commit `b4c7b68`）；克隆者跑一条上面的命令，或直接用带 `workflow` 权限的令牌推送该文件，Actions 即开始运行。
 - 约定：以后修改 CI 请改 `ci/test.yml` 再安装，避免模板与 `.github/workflows/test.yml` 漂移（若已在网页上直接创建了工作流，以网页为准或重新安装覆盖）。
@@ -103,3 +141,13 @@ node test/regressions.mjs         # 24 条回归断言（超时/中位数/burst/
 - 对比优化前（repeats=1、stabilityRepeats=2、旧尺寸，38 次请求）：请求数只多 5 次，但输入从 25,288（含缓存）降到 20,834、输出从 6,155 降到 5,771；prefill 输入 token 从 325 / 2,195 / 10,503 降到约 266 / 1,183 / 4,153（缓存前段仍全命中），大上下文探针从 8,765 输入降到约 5,600。
 - 稳定性分 100：JSON 重复 4/4 精确；截断/取消正常收尾，stop-seq 标 skipped 且不计分，总分不再扣减。
 - 实测暴露了历史池的另一面：池里只有 1 个样本时该轮速度 100 / 综合 99.3；紧接着池里 2 个样本时同一模型速度被算成 0 / 综合 75（B）。因此加了 `MIN_SPEED_POOL = 8`：不足 8 个同口径样本不出速度分，综合分由其余维度按权重归一。改后再跑一轮（37 次请求、池里 3 个样本）：能力 98.6 / 速度 null / 稳定性 100 / 综合 **99.1（A）**，不再随池子大小跳变。样本积累到 ≥8 后才启用速度百分位。
+
+### 计划即清单 + 新指标复测（2026-12-20 13:55，口径 perfProfile `2026-12-v3`）
+
+单目标 `qwenwork/deepseek-flash`（magpie，默认档；repeats=2、stabilityRepeats=2、longContextChars=24000、budgetRequests=80）：
+
+- 计划即清单：本轮 40 个探针、43 次请求（perf 11 探针/14 请求 = 4 档 × 2 + 2 decode + burst 4 路；capability 23 探针/23 请求，视觉这次走通；stability 2 JSON + 3 收尾 + 1 档位校验 = 6/6）。离线用假 LLM 对照（repeats=2, burst=4, meta.efforts 2 档）：`/plan` 预告 40 探针 / 43 请求，实际 40 探针 / 42 请求 —— 差的 1 次是视觉探针因宿主附件服务不可用未发出（计划仍把它计为 1，因为可用时确实会发）。
+- 新指标：TTFT S/M/L/ZH = 637 / 836 / 721 / 760 ms；prefill 输入 S/M/L/ZH = 264 / 1191 / 4374 / 2445 tokens；ITL P50 / P95 = **5.5 ms / 61.7 ms**（n=152，不含首字等待）；TTFT 抖动 S:47ms ✓ / **M:469ms ✗（relSpread 0.561 → `ttftUnstable: true`）** / L:22ms ✓ / ZH:179ms ✓；缓存复用率 **0.823**（cacheRead 20,544 / input 4,409）；思考占比：上游未回传 `reasoningTokens`（`reported:false`），`reasoningChars` 合计 9,060。
+- **跨套件缓存存活**：needle 探针 `inputTokens=47, cacheReadTokens=4352, rate=0.989, hit=true` —— prefill-L 写下的前缀缓存活到了 capability 套件（此前 needle 独立语料时 cacheRead 为 0、输入 4400）。
+- 能力 100 / 稳定性 100 / 综合 100（A）；速度 null（v3 池里只有 v3 历史且 < 8 样本）。prefill-ZH 也命中缓存（cacheRead 2432）。
+- 本机 Node 版本 v24.22.3；`ci/install-workflow.mjs` 在 Windows 保存时带 BOM 会被 Node 24 拒绝（`Unexpected token ''`），已去除 BOM 并用 `node --check` 验证。

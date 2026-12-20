@@ -3,11 +3,12 @@
  * 运行：node test/regressions.mjs
  */
 import assert from 'node:assert/strict';
-import { mean, median, percentile, numbers, extractJson } from '../lib/util.js';
+import { mean, median, percentile, numbers, extractJson, backgroundDoc, needleContext, fillerZh } from '../lib/util.js';
 import { callOnce, summarizeRun, stabilityScore, targetMetrics, PERF_PROFILE, HISTORY_WINDOW } from '../lib/bench.js';
 import { runCode } from '../lib/sandbox.js';
 import { capabilityCases } from '../lib/cases.js';
-import { createRunner, resolveOptions, plannedProbes, plannedRequests } from '../lib/run.js';
+import { buildPlan, createRunner, resolveOptions, plannedProbes, plannedRequests } from '../lib/run.js';
+import { caseMaxTokens, jsonMaxTokens } from '../lib/budget.js';
 import { RunStore } from '../lib/store.js';
 import { benefit } from './fake-llm.mjs';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -15,7 +16,12 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 let passed = 0;
-const check = (name, fn) => { try { fn(); passed += 1; console.log('  ok  ' + name); } catch (error) { console.error('FAIL  ' + name + ': ' + error.message); process.exitCode = 1; } };
+const pending = [];
+const check = (name, fn) => {
+  pending.push((async () => {
+    try { await fn(); passed += 1; console.log('  ok  ' + name); } catch (error) { console.error('FAIL  ' + name + ': ' + error.message); process.exitCode = 1; }
+  })());
+};
 
 /* ---------- ① 超时判定 ---------- */
 const fake = benefit();
@@ -59,10 +65,10 @@ check('percentile linear interpolation', () => {
   const state = { signal: undefined, counts: { calls: 0, tokensIn: 0, tokensOut: 0, cacheReadTokens: 0, cacheWriteTokens: 0 }, issues: [], targets: { [target.key]: {} } };
   const { probes } = await runTarget({ llm: fake.llm }, target, options, state, {});
   const burst = probes.find((p) => p.metric === 'burst');
-  check('burst counts actual requests: 3 prefill + 1 decode + 4 burst = 8', () => {
+  check('burst counts actual requests: 4 prefill tiers + 1 decode + 4 burst = 9', () => {
     assert.equal(burst.burstDetail.length, 4);
-    assert.equal(state.counts.calls, 8);
-    assert.equal(probes.filter((p) => p.metric !== 'burst').length, 4);
+    assert.equal(state.counts.calls, 9);
+    assert.equal(probes.filter((p) => p.metric !== 'burst').length, 5);
   });
   check('burst aggregate probe carries summed tokens', () => { assert.ok(burst.inputTokens > 0); assert.ok(burst.outputTokens > 0); });
 
@@ -70,9 +76,9 @@ check('percentile linear interpolation', () => {
   const tight = resolveOptions({ suites: ['perf'], repeats: 1, burst: 8, gapMs: 0, timeoutMs: 4000, budgetRequests: 10 });
   const state2 = { signal: undefined, counts: { calls: 0, tokensIn: 0, tokensOut: 0 }, issues: [], targets: { [target.key]: {} } };
   const run2 = await runTarget({ llm: fake.llm }, target, tight, state2, {});
-check('budget gate refuses partial burst (budget 10, 4 used, burst 8 -> 4 single probes, no burst)', () => {
+check('budget gate refuses partial burst (budget 10, 5 singles used, burst 8 -> no burst)', () => {
     assert.equal(run2.probes.some((p) => p.metric === 'burst'), false);
-    assert.equal(state2.counts.calls, 4);
+    assert.equal(state2.counts.calls, 5);
     assert.ok(state2.issues.some((m) => m.includes('请求预算')));
   });
 }
@@ -211,20 +217,174 @@ check('numbers parses thousand separators', () => {
   });
 }
 
-/* ---------- 计划数口径：plannedProbes（探针数）与 plannedRequests（真实请求数）分离 ---------- */
-check('plan: probe count and request count are separate and consistent with execution', () => {
-  const o = resolveOptions({ suites: ['perf', 'capability', 'stability'], repeats: 2, stabilityRepeats: 4, burst: 4 });
-  // perf: 3*2 prefill + 2 decode + 1 burst probe(聚合) = 9 probes / 12 requests（burst 4 路）
-  // capability: 23 probes / 23 requests（vision 默认开）
-  // stability: 4 json + 3 收尾 = 7 probes / +1 条件档位校验 = 8 requests
-  assert.equal(plannedProbes(o), 9 + 23 + 7);
-  assert.equal(plannedRequests(o), 12 + 23 + 8);
-  // 按套件：只 perf
-  assert.equal(plannedProbes(resolveOptions({ suites: ['perf'] })), 9);
-  assert.equal(plannedRequests(resolveOptions({ suites: ['perf'] })), 12);
-  // 只 stability
-  assert.equal(plannedProbes(resolveOptions({ suites: ['stability'], stabilityRepeats: 4 })), 7);
-  assert.equal(plannedRequests(resolveOptions({ suites: ['stability'], stabilityRepeats: 4 })), 8);
+/* ---------- 计划即清单：buildPlan 是唯一来源，plannedProbes/plannedRequests 只是它的派生视图 ---------- */
+{
+  const withMeta = { efforts: ['low', 'high'] };
+  check('plan: probe/request counts are derived from one plan array', () => {
+    const o = resolveOptions({ suites: ['perf', 'capability', 'stability'], repeats: 2, stabilityRepeats: 4, burst: 4 });
+    const plan = buildPlan(o, withMeta);
+    // 派生视图必须与计划数组逐项一致
+    assert.equal(plannedProbes(o, withMeta), plan.length);
+    assert.equal(plannedRequests(o, withMeta), plan.reduce((sum, item) => sum + item.calls, 0));
+    // perf: 4 档（S/M/L/ZH）× 2 次 + 2 decode + 1 burst 聚合 = 11 探针 / 4*2+2+4 = 14 请求
+    // capability: 23 探针 / 23 请求；stability: 4 json + 3 收尾 + 1 档位校验 = 8 探针 / 8 请求
+    assert.equal(plan.filter((x) => x.suite === 'perf').length, 11);
+    assert.equal(plan.filter((x) => x.suite === 'perf').reduce((s, x) => s + x.calls, 0), 14);
+    assert.equal(plan.filter((x) => x.suite === 'capability').length, 23);
+    assert.equal(plan.filter((x) => x.suite === 'stability').length, 8);
+    assert.equal(plannedProbes(o, withMeta), 11 + 23 + 8);
+    assert.equal(plannedRequests(o, withMeta), 14 + 23 + 8);
+    // 没有声明任何档位的模型：不发档位校验探针（计划里没有它，而不是执行时才发现）
+    const noEffort = buildPlan(o, { efforts: [] });
+    assert.equal(noEffort.filter((x) => x.suite === 'stability').length, 7);
+    assert.equal(plannedProbes(o, { efforts: [] }), 11 + 23 + 7);
+    // 按套件
+    assert.equal(plannedProbes(resolveOptions({ suites: ['perf'] })), 11);
+    assert.equal(plannedRequests(resolveOptions({ suites: ['perf'] })), 14);
+    assert.equal(plannedProbes(resolveOptions({ suites: ['stability'], stabilityRepeats: 4 }), withMeta), 8);
+    assert.equal(plannedRequests(resolveOptions({ suites: ['stability'], stabilityRepeats: 4 }), withMeta), 8);
+  });
+  check('executor follows the plan exactly: probe labels/order and counts match buildPlan', async () => {
+    const o = resolveOptions({ suites: ['perf', 'capability', 'stability'], repeats: 1, stabilityRepeats: 2, burst: 2, gapMs: 0, timeoutMs: 4000, budgetRequests: 500, longContextChars: 4000 });
+    const { runTarget } = await import('../lib/bench.js');
+    const target = { key: 'alpha::alpha/fast', provider: 'alpha', model: 'alpha/fast', meta: { efforts: ['low', 'high'] } };
+    const state = { signal: undefined, counts: { calls: 0, tokensIn: 0, tokensOut: 0, cacheReadTokens: 0, cacheWriteTokens: 0 }, issues: [], targets: { [target.key]: {} } };
+    const before = buildPlan(o, target.meta);
+    const started = Date.now();
+    const result = await runTarget({ llm: fake.llm, get: () => undefined }, target, o, state, {});
+    const elapsed = Date.now() - started;
+    assert.ok(elapsed < 60000);
+    assert.deepEqual(result.probes.map((p) => p.label), before.map((item) => item.label));
+    assert.deepEqual(result.probes.map((p) => p.suite), before.map((item) => item.suite));
+    // 视觉探针依赖附件服务：测试环境无附件 → 该探针 skipped 且不发请求，故按非可选计划项核对请求数。
+    assert.equal(state.counts.calls, before.filter((item) => !item.optional).reduce((sum, item) => sum + item.calls, 0));
+    assert.equal(result.plan.length, before.length);
+  });
+  check('suites are separate modules (runPerf/runCapability/runStability) and runTarget only orchestrates', async () => {
+    const perfMod = await import('../lib/suites/perf.js');
+    const capMod = await import('../lib/suites/capability.js');
+    const stabMod = await import('../lib/suites/stability.js');
+    for (const mod of [perfMod, capMod, stabMod]) {
+      assert.equal(typeof mod.plan, 'function');
+      assert.equal(typeof mod.run, 'function');
+    }
+    const bench = await import('../lib/bench.js');
+    const src = readFileSync(new URL('../lib/bench.js', import.meta.url), 'utf8');
+    const fnStart = src.indexOf('export async function runTarget');
+    const fnEnd = src.indexOf('\n}\n', fnStart);
+    const body = src.slice(fnStart, fnEnd);
+    assert.ok(body.split('\n').length < 110, `runTarget should stay an orchestrator, got ${body.split('\n').length} lines`);
+    assert.ok(!body.includes('prefill-'), 'no suite probe logic inline in runTarget');
+    assert.ok(!body.includes('json-discipline'), 'no suite probe logic inline in runTarget');
+    assert.ok(!body.includes('runCode('), 'capability judging lives in its suite');
+  });
+}
+
+/* ---------- 新增观测指标：ITL、TTFT 抖动、思考占比、缓存复用率 ---------- */
+check('callOnce: ITL excludes the first-chunk wait (TTFT no longer pollutes gap stats)', async () => {
+  // 构造可控流：首片前等 120ms，之后每片间隔 10ms
+  const llm = {
+    async *stream() {
+      await new Promise((r) => setTimeout(r, 120));
+      yield { type: 'block-start', index: 0, blockType: 'text' };
+      for (let i = 0; i < 6; i++) {
+        await new Promise((r) => setTimeout(r, 10));
+        yield { type: 'text-delta', index: 0, text: 'x' };
+      }
+      yield { type: 'usage', usage: { inputTokens: 10, outputTokens: 6, reasoningTokens: 2 } };
+      yield { type: 'finish', reason: { kind: 'stop' } };
+    },
+  };
+  const r = await callOnce(llm, { provider: 'alpha', model: 'alpha/fast', messages: [] }, { timeoutMs: 5000 });
+  assert.ok(r.ttftMs >= 100, `ttft ${r.ttftMs}`);
+  assert.equal(r.itlSamples, 5, 'ITL samples = content deltas - 1 (block-start/usage/finish excluded)');
+  assert.ok(r.itlP50Ms < r.ttftMs, 'ITL is tens of ms, not polluted by the ~120ms TTFT wait');
+  assert.ok(r.itlP50Ms >= 5 && r.itlP50Ms <= 60, `p50=${r.itlP50Ms}`);
+  assert.ok(r.itlP95Ms >= r.itlP50Ms);
+  assert.equal(r.p95GapMs, r.itlP95Ms);
+  assert.ok(r.maxGapMs < r.ttftMs, 'max gap no longer equals TTFT');
+});
+check('targetMetrics: ITL P50/P95, TTFT jitter → unstable, reasoning ratio, cache reuse', () => {
+  const mk = (over) => ({ suite: 'perf', ok: true, ...over });
+  const probes = [
+    mk({ metric: 'prefill', size: 'S', ok: true, ttftMs: 100, inputTokens: 100, cacheReadTokens: 900, outputTokens: 2 }),
+    mk({ metric: 'prefill', size: 'S', ok: true, ttftMs: 400, inputTokens: 100, cacheReadTokens: 900, outputTokens: 2 }),
+    mk({ metric: 'prefill', size: 'L', ok: true, ttftMs: 500, inputTokens: 1000, cacheReadTokens: 0, outputTokens: 2 }),
+    mk({ metric: 'decode', ok: true, tps: 100, itlP50Ms: 20, itlP95Ms: 60, itlSamples: 50, maxGapMs: 80, inputTokens: 10, cacheReadTokens: 0, outputTokens: 300, reasoningTokens: 90, reasoningChars: 200 }),
+    mk({ metric: 'decode', ok: true, tps: 100, itlP50Ms: 30, itlP95Ms: 80, itlSamples: 50, maxGapMs: 90, inputTokens: 10, cacheReadTokens: 0, outputTokens: 300, reasoningTokens: 90, reasoningChars: 200 }),
+    { suite: 'capability', case: 'needle-3', ok: true, inputTokens: 100, cacheReadTokens: 4300, outputTokens: 20 },
+  ];
+  const m = targetMetrics(probes);
+  assert.equal(m.itlP50Ms, 25);
+  assert.equal(m.itlP95Ms, 70);
+  assert.equal(m.itlSamples, 100);
+  assert.equal(m.ttftJitter.S.spreadMs, 300);
+  assert.equal(m.ttftJitter.S.stable, false);
+  assert.equal(m.ttftUnstable, true);
+  assert.equal(m.ttftJitter.L.samples, 1);
+  assert.equal(m.ttftJitter.L.stable, null);
+  assert.equal(m.ttftJitter.ZH.samples, 0);
+  // 思考占比 = 180 / 626（decode 600 + 预填充输出 + needle 20）= 0.288；缓存复用率 = cacheRead / (input + cacheRead)
+  assert.equal(m.reasoning.rate, 0.288);
+  assert.equal(m.reasoning.reported, true);
+  assert.equal(m.cacheReuse.rate, Math.round((6100 / (1320 + 6100)) * 1000) / 1000);
+  assert.equal(m.crossSuiteCache.needle.hit, true);
+  assert.equal(m.crossSuiteCache.needle.cacheReadTokens, 4300);
+  // 抖动未超阈值（S 档两样本只差 10ms）→ stable
+  const calm = targetMetrics([mk({ metric: 'prefill', size: 'L', ok: true, ttftMs: 500 }), mk({ metric: 'prefill', size: 'L', ok: true, ttftMs: 510 })]);
+  assert.equal(calm.ttftJitter.L.stable, true);
+  assert.equal(calm.ttftUnstable, false);
+});
+check('corpus: prefill S ⊂ M ⊂ L strict prefix; needle document === prefill-L (shared prefix for cache reuse)', () => {
+  const S = backgroundDoc(1000), M = backgroundDoc(6000), L = backgroundDoc(24000);
+  assert.ok(M.startsWith(S), 'S is a strict prefix of M');
+  assert.ok(L.startsWith(M), 'M is a strict prefix of L');
+  assert.equal(needleContext(24000).text, L, 'needle document is byte-identical to prefill-L');
+  assert.equal(S.includes('紫色雨伞'), false, 'S does not contain the 10%-depth needle (it is at absolute 2400)');
+  assert.ok(M.includes('紫色雨伞-4127') && L.includes('北极星号-8391') && L.includes('铜制罗盘-6052'));
+  // 暗号插在既有段落句子的末尾（括号说明），不另起一行、不改随机流
+  assert.ok(L.includes('（暗号：紫色雨伞-4127）。'));
+  assert.deepEqual(needleContext(24000).answers, ['紫色雨伞-4127', '北极星号-8391', '铜制罗盘-6052']);
+  // 更短的 needle 文档（longContextChars 改小）仍是 canonical 语料的前缀
+  assert.ok(L.startsWith(needleContext(8000).text));
+  // 中文语料：确定性、纯中文、同 seed 前缀
+  const zh = fillerZh(3000, 5);
+  assert.ok(fillerZh(6000, 5).startsWith(zh));
+  assert.ok(/[\u4e00-\u9fa5]/.test(zh) && !/[a-z]{4}/.test(zh));
+});
+check('capabilityMaxTokens is tiered by declared reasoning efforts', async () => {
+  const opts = resolveOptions({ capabilityMaxTokens: 2048 });
+  const item = { maxTokens: 300 };
+  // 未声明思考档：用例自身预算就够，不放大到 2048
+  assert.equal(caseMaxTokens(item, opts, { efforts: [] }), 300);
+  assert.equal(caseMaxTokens(item, opts, null), 300);
+  // 声明了思考档（推理 token 计入 maxTokens）：放大到 capabilityMaxTokens
+  assert.equal(caseMaxTokens(item, opts, { efforts: ['low', 'high'] }), 2048);
+  assert.equal(caseMaxTokens({ maxTokens: 4000 }, opts, { efforts: ['high'] }), 4000);
+  // 稳定性 JSON 重复探针：未声明 → 256；声明 → capabilityMaxTokens
+  assert.equal(jsonMaxTokens(opts, { efforts: [] }), 256);
+  assert.equal(jsonMaxTokens(opts, { efforts: ['medium'] }), 2048);
+  // 实际发出的请求：能力用例的 maxTokens 是 item 自身预算，稳定性 JSON 是 256
+  const seen = new Map();
+  const spy = { ...fake.llm, stream: (options) => { const text = options.messages?.[0]?.content?.[0]?.text ?? ''; if (text.includes('srv-07') || text.includes('state')) seen.set(text.includes('state') ? 'json' : 'cap', options.maxTokens); return fake.llm.stream(options); } };
+  const { runTarget } = await import('../lib/bench.js');
+  const runOpts = resolveOptions({ suites: ['capability', 'stability'], repeats: 1, stabilityRepeats: 1, gapMs: 0, timeoutMs: 4000, budgetRequests: 100, longContextChars: 4000 });
+  // 声明了档位的模型 → 能力用例放大到 2048、稳定性 JSON 也放大到 2048
+  {
+    const target = { key: 'alpha::alpha/fast', provider: 'alpha', model: 'alpha/fast', meta: { efforts: ['low', 'high'] } };
+    seen.clear();
+    const state = { signal: undefined, counts: { calls: 0, tokensIn: 0, tokensOut: 0, cacheReadTokens: 0, cacheWriteTokens: 0 }, issues: [], targets: { [target.key]: {} } };
+    await runTarget({ llm: spy, get: () => undefined }, target, runOpts, state, {});
+    assert.equal(seen.get('cap'), 2048, 'declared reasoning -> capability budget raised');
+    assert.equal(seen.get('json'), 2048, 'declared reasoning -> json budget raised');
+  }
+  // 未声明任何思考档 → 能力用例用自身预算（srv-07 是 400），JSON 用 256
+  const plain = { key: 'alpha::plain', provider: 'alpha', model: 'alpha/fast', meta: { efforts: [] } };
+  seen.clear();
+  const st = { signal: undefined, counts: { calls: 0, tokensIn: 0, tokensOut: 0, cacheReadTokens: 0, cacheWriteTokens: 0 }, issues: [], targets: { [plain.key]: {} } };
+  await runTarget({ llm: spy, get: () => undefined }, plain, runOpts, st, {});
+  assert.equal(seen.get('cap'), 400, 'no reasoning declared -> capability uses the case budget');
+  assert.equal(seen.get('json'), 256, 'no reasoning declared -> json uses 256');
 });
 
 /* ---------- 评分 ③ 稳定性缺失语义 ---------- */
@@ -272,4 +432,5 @@ check('translate: garbage with 早 gets 0; 1-answer tasks tight', () => {
   rmSync(root, { recursive: true, force: true });
 }
 
+await Promise.all(pending);
 console.log(`\n${passed} checks passed${process.exitCode ? ', SOME FAILED' : ''}`);

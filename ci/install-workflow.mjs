@@ -1,4 +1,4 @@
-﻿#!/usr/bin/env node
+#!/usr/bin/env node
 // Install ci/test.yml as .github/workflows/test.yml (GitHub Actions).
 // Pushing .github/workflows/* requires a token with the `workflow` scope; the maintenance token
 // used for this repo does not have it, so the workflow lives in ci/ under version control and is

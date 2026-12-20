@@ -1,6 +1,39 @@
 # 优化记录（2026-12-20）
 
-针对评审意见做的修复与收紧，原有前后端功能保持不变。口径版本：`perfProfile = 2026-12-v2`。
+针对评审意见做的修复与收紧，原有前后端功能保持不变。当前口径版本：`perfProfile = 2026-12-v3`（v3 起 prefill 新增中文 ZH 档、prefill 与暗号文档同源；v2 历史自动排除出速度池）。
+
+## 第四轮：计划即清单重构 + 套件拆分 + 观测指标 + 语料/预算优化（同日）
+
+### 架构：从三份描述到一份计划
+
+- **`lib/plan.js`（新）**：`buildPlan(options, meta)` 返回唯一的探针计划数组 `{ suite, kind, label, calls, probe, params }`。`plannedProbes()` = `buildPlan(...).length`、`plannedRequests()` = 计划项 `calls` 之和，均从同一数组派生；`SUITE_ORDER` / `SUITE_RUNNERS` 是套件登记表。
+- **套件模块化（新 `lib/suites/`）**：`perf.js`(67 行，导出 `plan/run` 与 `PREFILL_SIZES`)、`capability.js`(66 行)、`stability.js`(76 行)。每个模块只描述本套件"发哪些探针（plan）"与"怎么跑、怎么判（run）"。`runTarget` 从 ~190 行缩到 **61 行**、只剩编排：解析档位 → 建 emit/gate/ask 运行时 → `buildPlan` → 依次调套件 `run(rt, items)` → 汇总。加一个套件（如将来的 `security`）只需新建 `lib/suites/security.js` 并在 `SUITE_ORDER`/`SUITE_RUNNERS` 登记一行。
+- **单次调用/计时拆到 `lib/engine.js`**（callOnce、route、userText、summarizeProbe、aggregatePerf、saveImage、finiteOrNull）；`lib/bench.js` 只留选项、`runTarget`、以及 `summarizeRun` / `targetMetrics` / `capabilityScore` / `stabilityScore`。
+- **预算分级 `lib/budget.js`**：`caseMaxTokens` / `jsonMaxTokens` 按模型是否声明思考档（`meta.efforts` 非空）决定是否放大到 `capabilityMaxTokens`；未声明思考档的模型用用例自身预算（200–500）与 256，不再无差别 2048。
+- **行为保持**：burst 预算不足时仍整波跳过并继续后面的套件（只有取消才终止）；`emit(probe, calls)` 是唯一记账点。新增 `optional` 标记在视觉探针上（附件不可用时不发请求，计划里仍按 1 计）。
+- **meta 语义**：`stability` 的“未声明档位校验”只对声明了 `efforts` 且存在未声明档位的模型进入计划（`effortProbeLevel(meta)`）；meta 为空（声明未知）或 `efforts` 为空时没有该探针。`/plan` 接受 `metas:[{efforts}]`；`runTarget` 用 target 的 meta 重算 `target.total` 并让 `run.total` 跟随。回归验证：计划标签序列 = 实际探针标签序列、calls 一致（视觉跳过时请求数少 1）。
+
+### 新观测指标
+
+- **ITL**：`callOnce` 只统计内容分片（text/reasoning/tool-call delta）两两之间的毫秒差——首个 delta 前是 TTFT 不计入，`block-start`/`usage`/`finish` 也不计。探针带 `itlP50Ms` / `itlP95Ms` / `itlSamples`（`p95GapMs` 保留为别名；`maxGapMs` 现为最大 ITL 不再恒等于 TTFT）；`targetMetrics` 对 decode 取中位数得 `itlP50Ms` / `itlP95Ms` / `itlSamples`；burst 聚合也带 ITL。
+- **TTFT 抖动**：`perf.ttftJitter.{S,M,L,ZH} = { samples, spreadMs, relSpread, stable }`，稳定阈值 `max(50ms, 25% × 中位数)`；整目标 `ttftUnstable`。repeats=1 时 `stable:null`（样本不足）。实测 DeepSeek M 档 1070 vs 601 ms（relSpread 0.561）→ `ttftUnstable:true`。
+- **思考占比**：`perf.reasoning = { tokens, outputTokens, rate, reported, reasoningChars }`；Magpie 未回传 `reasoningTokens` 时 `reported:false`，页面显示 reasoningChars 并注明。
+- **缓存复用率**：`perf.cacheReuse = { rate, cacheReadTokens, uncachedInputTokens, cacheWriteTokens }`，`rate = cacheRead / (input + cacheRead)`（含系统提示词的固定缓存，故有基础命中）。
+- **跨套件缓存存活**：`perf.crossSuiteCache.needle = { cacheReadTokens, inputTokens, rate, hit }`。
+- 页面详情页新增 6 个统计块（中文 TTFT、分片间隔 P50/P95、缓存复用率、思考占比、TTFT 抖动、跨套件缓存）与探针级 ITL/缓存复用/推理 token 行；`toSummary` 也带这些派生指标（不读完整探针即可看历史）。
+
+### 语料与预算
+
+- **prefill 级联**：`filler` 同 seed 严格前缀特性写入 README（S⊂M⊂L）。新增 `backgroundDoc(chars)` 作为 canonical 语料（seed 11）。
+- **needle 同源**：`needleContext(chars).text` 走同一个 `buildDoc(chars, 11)`，暗号以“（暗号：xxx）”追加在既有段落句尾、位置固定在 canonical 24000 的 2400/10800/20400（只取 < chars 的），因此 `needleContext(24000).text === backgroundDoc(24000)`，任意 `chars≤24000` 两者相同且互为前缀；needle 的 prompt 也改成与 prefill 共用同一 `PREFILL_HEAD` 与同一文档，长前缀与 prefill-L 完全一致 → 真实 v3 复测 needle `inputTokens=47, cacheReadTokens=4352, hit=true`（此前独立语料时 4400 / 0）。每轮省约 4.3K 全价输入。
+- **中文 prefill 档 `ZH`**：`fillerZh(3000, seed=5)` 纯中文确定性语料，`PREFILL_SIZES` 增 `{ label:'ZH', chars:3000, lang:'zh' }`（实测输入 2,445 tokens，命中缓存 2,432）；英文 S/M/L 仍 1K/6K/24K 字符。
+- **`PERF_PROFILE` 升至 `2026-12-v3`**（新增 ZH 档、语料带暗号括号、needle 改 seed 11），v2 历史自动不参与速度池。
+- 新增英文 S/M/L 的语料带入了括号暗号说明（S 1000 字符内不含暗号因为位置在 2400；M 含 1 个、L 含 3 个），长上下文判分不依赖 prefill 内容。
+- 清理：移除未使用的 `summarizePrefill` 与多余 import；`ci/test.yml` 语法检查加入 `lib/suites/*.js`；`package.json` `files` 增 `lib/suites/*.js`、`CHANGELOG.md`；`ci/install-workflow.mjs` 去 BOM（Node 24 拒绝 BOM）；工具描述与参数默认值（`stabilityRepeats` 4、`longContextChars` 24000、约 42 探针/45 请求）同步；README 增「计划即清单」「新增观测指标」「语料设计」「输出预算分级」四节与 v3 复测记录。
+
+### 测试
+
+- `test/regressions.mjs` 从 24 条扩到 **30 条**全过：buildPlan 派生与执行逐项一致（标签/顺序/请求数）、套件模块化与 runTarget 行数守卫、ITL 排除首字等待（可控流 120ms TTFT + 10ms/片 → P50≈10ms、样本=delta−1）、targetMetrics 的 ITL/抖动/思考占比/缓存复用/跨套件、语料前缀与 needle 同一性、中文语料前缀、`capabilityMaxTokens` 分级（声明思考档用 2048、未声明用 200–500/256，用 spy 截实际请求的 maxTokens）；旧 burst 断言按 4 档 perf 调整为 9 请求、预算临界 5 单探针。`smoke.mjs` ALL OK（假 LLM 的 needle 回复改为从文档提取暗号，两个模型 1/1）。
 
 ## 第三轮：测试入库与 CI（同日）
 

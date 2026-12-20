@@ -30,8 +30,10 @@ window.__ModuleLoader__.load({
       unitMs: 'ms', unitTps: 'tok/s', cacheHit: '命中', cacheMiss: '未命中', cacheUnknown: '无数据', na: '—', scopeNote: '综合 = 50% 能力 + 25% 速度分 + 25% 稳定性（缺席维度按剩余权重归一）；速度分是相对历史同口径记录（最近 20 次已完成运行）的百分位，同一模型单测与同轮实测得分一致；历史池不足 {min} 个样本时速度分留空、综合分由其余维度归一。', speedPoolNote: '速度对比池：{runs} 次历史运行 / 吞吐 {tps} 个样本 / 首字延迟 {ttft} 个样本（同探针口径、同档位；至少 {min} 个才计分）',
       detailTitle: '目标详情', closeDetail: '关闭', tabsOverview: '总览', tabsPerf: '性能探针', tabsCapability: '能力探针', tabsStability: '稳定性探针', tabsIssues: '异常与说明',
       ttftShort: 'TTFT', decodeTps: '生成吞吐', decodeToks: '生成 tokens', prefillInput: '输入 tokens（S/M/L）', worstGap: '生成中最大分片间隔', cacheWrite: '首次缓存写入', cacheRead: '后续缓存读取', burstDetail: '并发分片',
+      cacheReuseRate: '缓存复用率', reasoningRate: '思考占比', ttftJitter: 'TTFT 抖动', ttftStable: '稳定', ttftUnstable: '不稳定（该档数据受波动影响）', crossSuiteHit: 'prefill-L → 长上下文命中 {n} tokens（存活）', crossSuiteMiss: '未观察到跨套件命中', prefillZH: '中文 TTFT',
+      probeItl: 'ITL P50 / P95', probeCacheReuse: '缓存复用', probeReasoning: '推理 tokens',
       group: '分组', caseCol: '用例', scoreCol: '得分', noteCol: '判定说明', timeCol: '耗时', tokensCol: 'tokens（入/出）', outputCol: '模型输出（截取）', reasoningCol: '推理字符数', finishCol: '收尾', noProbes: '该套件未运行。', skipped: '跳过：{reason}', truncated: '…（还有 {n} 字符未显示）', showMore: '展开全文', showLess: '收起',
-      perfContext: '首字延迟为首个文本/推理/工具分片到达时刻；S/M/L 对应约 1K / 6K / 24K 字符的固定背景材料（约 0.3K / 1.1K / 4.3K tokens），同一 seed 可复现；decode 与 burst 输出约 150-300 tokens。', capabilityContext: '能力用例逐条确定性判分（0–1），代码在 node:vm 隔离沙箱内跑真实断言（无字符串/WASM 动态编译，不注入宿主对象）。', stabilityContext: '稳定性 = 成功率 60% + JSON 精确率 25% + 优雅收尾 15%（权重缺席时归一；跳过的探针不计入；总分限制在 0–100）。',
+      perfContext: '首字延迟为首个文本/推理/工具分片到达时刻；S/M/L 为英文固定背景材料（约 1K / 6K / 24K 字符，约 0.3K / 1.1K / 4.3K tokens，S⊂M⊂L 严格前缀、同一 seed 可复现），ZH 为 3000 字中文材料（约 3–6K tokens，贴近中文场景）；decode 与 burst 输出约 150-300 tokens。ITL 只统计内容分片之间的间隔（不含首字等待）。', capabilityContext: '能力用例逐条确定性判分（0–1），代码在 node:vm 隔离沙箱内跑真实断言（无字符串/WASM 动态编译，不注入宿主对象）；长上下文暗号文档与 prefill-L 同源同前缀，其缓存命中数就是跨套件缓存存活观察值。输出预算按是否声明思考档分级：声明了才放大到 capabilityMaxTokens。', stabilityContext: '稳定性 = 成功率 60% + JSON 精确率 25% + 优雅收尾 15%（权重缺席时归一；跳过的探针不计入；总分限制在 0–100）。',
       speedPoolShort: '历史池 {runs} 次 · 同口径', effectiveEffort: '实际思考档位', speedPoolMixed: '同一轮目标实际档位不同，各自取池：{detail}',
       noRunYet: '选择目标后点击「开始评测」。', loadRun: '正在读取运行记录…', dataDir: '运行记录目录',
     };
@@ -54,8 +56,10 @@ window.__ModuleLoader__.load({
       unitMs: 'ms', unitTps: 'tok/s', cacheHit: 'hit', cacheMiss: 'none', cacheUnknown: 'no data', na: '—', scopeNote: 'Overall = 50% capability + 25% speed + 25% stability (missing axes are renormalized). Speed is a percentile against the historical same-profile pool (last 20 completed runs), so a model scores the same alone or in a mixed run; with fewer than {min} pool samples speed is omitted and overall renormalizes.', speedPoolNote: 'Speed pool: {runs} historical runs / {tps} throughput samples / {ttft} TTFT samples (same probe sizes and effort; needs {min}+ samples)',
       detailTitle: 'Target detail', closeDetail: 'Close', tabsOverview: 'Overview', tabsPerf: 'Perf probes', tabsCapability: 'Capability probes', tabsStability: 'Stability probes', tabsIssues: 'Issues & notes',
       ttftShort: 'TTFT', decodeTps: 'Decode throughput', decodeToks: 'Decode tokens', prefillInput: 'Input tokens (S/M/L)', worstGap: 'Largest stream gap', cacheWrite: 'First cache write', cacheRead: 'Later cache read', burstDetail: 'Concurrent probes',
+      cacheReuseRate: 'Cache reuse', reasoningRate: 'Reasoning share', ttftJitter: 'TTFT jitter', ttftStable: 'stable', ttftUnstable: 'unstable (this tier is affected by variance)', crossSuiteHit: 'prefill-L → long-context hit {n} tokens (alive)', crossSuiteMiss: 'no cross-suite hit observed', prefillZH: 'Chinese TTFT',
+      probeItl: 'ITL P50 / P95', probeCacheReuse: 'Cache reuse', probeReasoning: 'Reasoning tokens',
       group: 'Group', caseCol: 'Case', scoreCol: 'Score', noteCol: 'Verdict', timeCol: 'Time', tokensCol: 'tokens (in/out)', outputCol: 'Model output (excerpt)', reasoningCol: 'Reasoning chars', finishCol: 'Finish', noProbes: 'This suite did not run.', skipped: 'Skipped: {reason}', truncated: '… ({n} more chars not shown)', showMore: 'Show all', showLess: 'Collapse',
-      perfContext: 'TTFT is the time until the first text/reasoning/tool chunk. S/M/L are fixed backgrounds of about 1K / 6K / 24K chars (~0.3K / 1.1K / 4.3K tokens), reproducible from one seed; decode and burst emit about 150-300 tokens.', capabilityContext: 'Each capability case is deterministically scored 0–1; code runs real assertions inside an isolated node:vm context (no string/WASM code generation, no host objects injected).', stabilityContext: 'Stability = success 60% + JSON exactness 25% + graceful finish 15% (weights renormalized when a probe is skipped; score clamped to 0–100).',
+      perfContext: 'TTFT is the time until the first text/reasoning/tool chunk. S/M/L are fixed English backgrounds of about 1K / 6K / 24K chars (~0.3K / 1.1K / 4.3K tokens, strict prefix S⊂M⊂L, reproducible from one seed); ZH is a 3000-character Chinese background (~3–6K tokens, closer to real Chinese usage); decode and burst emit about 150-300 tokens. ITL counts only gaps between content deltas (the first-token wait is excluded).', capabilityContext: 'Each capability case is deterministically scored 0–1; code runs real assertions inside an isolated node:vm context (no string/WASM code generation, no host objects injected). The long-context document shares its prefix with prefill-L, so its cache-read count is a live cross-suite cache-survival observation. Output budgets are tiered by declared reasoning effort: raised to capabilityMaxTokens only when efforts are declared.', stabilityContext: 'Stability = success 60% + JSON exactness 25% + graceful finish 15% (weights renormalized when a probe is skipped; score clamped to 0–100).',
       speedPoolShort: 'history pool {runs} runs, same profile', effectiveEffort: 'Effective reasoning effort', speedPoolMixed: 'Targets used different effective efforts; separate pools: {detail}',
       noRunYet: 'Pick targets, then start a benchmark.', loadRun: 'Loading run…', dataDir: 'Run data directory',
     };
@@ -369,7 +373,10 @@ window.__ModuleLoader__.load({
             h('dt', null, t('noteCol')), h('dd', null, probe.note || (probe.ok ? '—' : (probe.error || probe.code || status))),
             probe.error ? h(React.Fragment, null, h('dt', null, 'error'), h('dd', { className: 'dmb-mono' }, `${probe.code ?? ''} ${probe.error}`)) : null,
             h('dt', null, t('timeCol')), h('dd', { className: 'dmb-num' }, `${fmtMs(probe.ms)}${probe.ttftMs != null ? ` · ${t('ttftShort')} ${fmtMs(probe.ttftMs)}` : ''}`),
+            probe.itlP50Ms != null || probe.itlP95Ms != null ? h(React.Fragment, null, h('dt', null, t('probeItl')), h('dd', { className: 'dmb-num' }, `${fmtMs(probe.itlP50Ms)} / ${fmtMs(probe.itlP95Ms)}${probe.itlSamples != null ? ` · n=${probe.itlSamples}` : ''}`)) : null,
             h('dt', null, t('tokensCol')), h('dd', { className: 'dmb-num' }, `${fmtTokens(probe.inputTokens)} / ${fmtTokens(probe.outputTokens)}${probe.cacheReadTokens ? ` · cache read ${probe.cacheReadTokens}` : ''}${probe.cacheWriteTokens ? ` · cache write ${probe.cacheWriteTokens}` : ''}${probe.reasoningTokens ? ` · reasoning ${probe.reasoningTokens}` : ''}`),
+            probe.cacheReadTokens != null || probe.inputTokens != null ? h(React.Fragment, null, h('dt', null, t('probeCacheReuse')), h('dd', { className: 'dmb-num' }, `${probe.inputTokens + probe.cacheReadTokens > 0 ? ((probe.cacheReadTokens ?? 0) / ((probe.inputTokens ?? 0) + (probe.cacheReadTokens ?? 0)) * 100).toFixed(1) : '—'}%`)) : null,
+            probe.reasoningTokens || probe.reasoningChars ? h(React.Fragment, null, h('dt', null, t('probeReasoning')), h('dd', { className: 'dmb-num' }, `${probe.reasoningTokens ?? 0}${probe.outputTokens ? ` / ${probe.outputTokens}` : ''}${probe.reasoningChars ? ` · ${t('reasoningCol')} ${probe.reasoningChars}` : ''}`)) : null,
             h('dt', null, t('finishCol')), h('dd', { className: 'dmb-mono' }, `${probe.finish ?? '—'}${probe.chunks != null ? ` · ${probe.chunks} chunks` : ''}${probe.reasoningChars ? ` · ${t('reasoningCol')} ${probe.reasoningChars}` : ''}`),
             probe.toolCalls?.length ? h(React.Fragment, null, h('dt', null, 'tool-call'), h('dd', { className: 'dmb-mono' }, probe.toolCalls.map((c) => `${c.name}(${c.args})`).join(' ; '))) : null),
           probe.text !== undefined ? h('pre', { className: 'dmb-pre' }, text || '—') : null,
@@ -406,7 +413,13 @@ window.__ModuleLoader__.load({
             h('div', { className: 'dmb-stat' }, h('b', null, target.axes?.capability == null ? '—' : fmtScore(target.axes.capability)), h('span', null, t('colCapability'))),
             h('div', { className: 'dmb-stat' }, h('b', null, target.axes?.stability == null ? '—' : fmtScore(target.axes.stability)), h('span', null, t('colStability'))),
             h('div', { className: 'dmb-stat' }, h('b', null, `${fmtMs(perf.prefillTTFT?.S)} / ${fmtMs(perf.prefillTTFT?.M)} / ${fmtMs(perf.prefillTTFT?.L)}`), h('span', null, t('colTtft'))),
+            h('div', { className: 'dmb-stat' }, h('b', null, fmtMs(perf.prefillTTFT?.ZH)), h('span', null, t('prefillZH'))),
             h('div', { className: 'dmb-stat' }, h('b', null, `${fmtNum(perf.decodeTps)} ${t('unitTps')}`), h('span', null, t('decodeTps'))),
+            h('div', { className: 'dmb-stat' }, h('b', null, `${fmtMs(perf.itlP50Ms)} / ${fmtMs(perf.itlP95Ms)}`), h('span', null, t('probeItl'))),
+            h('div', { className: 'dmb-stat' }, h('b', null, perf.cacheReuse?.rate == null ? '—' : `${(perf.cacheReuse.rate * 100).toFixed(1)}%`), h('span', null, `${t('cacheReuseRate')} · ${perf.cacheReuse?.cacheReadTokens ?? 0} / ${(perf.cacheReuse?.cacheReadTokens ?? 0) + (perf.cacheReuse?.uncachedInputTokens ?? 0)}`)),
+            h('div', { className: 'dmb-stat' }, h('b', null, perf.reasoning?.reported ? `${(perf.reasoning.rate * 100).toFixed(1)}%` : fmtTokens(perf.reasoning?.reasoningChars ?? 0)), h('span', null, perf.reasoning?.reported ? `${t('reasoningRate')} · ${perf.reasoning.tokens} / ${perf.reasoning.outputTokens}` : `${t('reasoningCol')}（上游未回传 reasoningTokens）`)),
+            h('div', { className: 'dmb-stat' }, h('b', null, perf.ttftUnstable ? t('ttftUnstable') : (perf.ttftJitter && ['S', 'M', 'L', 'ZH'].some((k) => perf.ttftJitter[k]?.stable === true) ? t('ttftStable') : t('na'))), h('span', null, `${t('ttftJitter')}${perf.ttftJitter ? ' · ' + ['S', 'M', 'L', 'ZH'].map((k) => `${k}:${perf.ttftJitter[k]?.stable === false ? '✗' : perf.ttftJitter[k]?.stable === true ? '✓' : '–'}`).join(' ') : ''}`)),
+            h('div', { className: 'dmb-stat' }, h('b', null, perf.crossSuiteCache?.needle?.hit ? t('cacheHit') : t('cacheMiss')), h('span', null, perf.crossSuiteCache?.needle?.hit ? t('crossSuiteHit', { n: perf.crossSuiteCache.needle.cacheReadTokens }) : t('crossSuiteMiss'))),
             h('div', { className: 'dmb-stat' }, h('b', null, fmtTokens(perf.decodeTokens)), h('span', null, t('decodeToks'))),
             h('div', { className: 'dmb-stat' }, h('b', null, fmtMs(perf.worstGapMs)), h('span', null, t('worstGap'))),
             h('div', { className: 'dmb-stat' }, h('b', null, perf.cache?.effective ? t('cacheHit') : t('cacheMiss')), h('span', null, `${t('cacheWrite')} ${perf.cache?.firstCacheWrite ?? 0} · ${t('cacheRead')} ${perf.cache?.laterCacheRead ?? 0}`)),
@@ -573,12 +586,14 @@ window.__ModuleLoader__.load({
         if (!options) return undefined;
         let alive = true;
         const timer = setTimeout(() => {
-          api('/plan', { body: { options: { ...options, suites }, targets: Math.max(1, selected.size) } })
+          const rows = catalog?.rows ?? [];
+          const metas = rows.filter((row) => selected.has(`${row.provider}::${row.model}`)).map((row) => ({ efforts: row.declared?.efforts ?? [] }));
+          api('/plan', { body: { options: { ...options, suites }, targets: Math.max(1, selected.size), ...(metas.length ? { metas } : {}) } })
             .then((value) => { if (alive) setPlanned(value); })
             .catch(() => { if (alive) setPlanned(null); });
         }, 150);
         return () => { alive = false; clearTimeout(timer); };
-      }, [options, suites, selected.size]);
+      }, [options, suites, selected.size, catalog]);
 
       const running = run?.status === 'running' || run?.status === 'cancelling';
       const total = run?.targets?.reduce((sum, x) => sum + (x.total ?? 0), 0) ?? 0;
