@@ -401,6 +401,32 @@ check('code-boundary-tags: reference passes every seed; wrong impl that keeps no
 }
 function sumWeights(cases) { return cases.reduce((s, c) => s + (c.weight ?? 1), 0); }
 
+/* ---------- LRU 的 O(1) 断言改为确定性扫描计数（修 CI 快机器上 O(n) 实现蒙混过关） ---------- */
+check('LRU O(1) assertion is deterministic: Map passes 2/2 checks, array-based impl fails the scan-limit check regardless of machine speed', async () => {
+  const lru = codeCases({ codeSeed: 111 }).find((c) => c.id === 'code-lru');
+  assert.equal(lru.perfTestTotal, 2);
+  const fast = 'class LRUCache{constructor(cap){this.cap=cap;this.m=new Map()}get(k){if(!this.m.has(k))return -1;var v=this.m.get(k);this.m.delete(k);this.m.set(k,v);return v}put(k,v){if(this.m.has(k))this.m.delete(k);this.m.set(k,v);if(this.m.size>this.cap)this.m.delete(this.m.keys().next().value)}}';
+  const p = runCode(fast, [lru.perfTest], { timeoutMs: 400 });
+  assert.equal(p.passed, 2, `Map impl should pass both checks: ${p.failures.join(' | ')}`);
+  const slow = 'class LRUCache{constructor(cap){this.cap=cap;this.keys=[];this.vals=[]}get(k){const i=this.keys.indexOf(k);if(i<0)return -1;const v=this.vals[i];this.keys.splice(i,1);this.vals.splice(i,1);this.keys.push(k);this.vals.push(v);return v}put(k,v){let i=this.keys.indexOf(k);if(i>=0){this.keys.splice(i,1);this.vals.splice(i,1)}this.keys.push(k);this.vals.push(v);if(this.keys.length>this.cap){this.keys.shift();this.vals.shift()}}}';
+  const slowPerf = runCode(slow, [lru.perfTest], { timeoutMs: 400 });
+  assert.ok(slowPerf.passed < 2, `array LRU must fail (passed ${slowPerf.passed}/2)`);
+  assert.ok(slowPerf.passed === 0 || slowPerf.failures.some((f) => /o1-scans|timed out/i.test(f)), `unexpected: ${slowPerf.failures.join(' | ')}`);
+  // 判分口径：功能 7/7 全过但性能 2 条只过 1 条（功能断言）时不得满分，也不该按 7/8 甚至 8/8 记
+  const suitePath = new URL('../lib/suites/capability.js', import.meta.url);
+  const suiteSrc = readFileSync(suitePath, 'utf8');
+  assert.ok(suiteSrc.includes('item.perfTestTotal'), 'suite accounts for multi-check perf assertions');
+  // 走一遍完整 judge：假 LLM 对 LRUCache 给的是正确 Map 实现 → 9/9 满分
+  const fake = benefit();
+  const options = resolveOptions({ suites: ['capability'], repeats: 1, gapMs: 0, timeoutMs: 8000, budgetRequests: 500, longContextChars: 4000, codeSeed: 111 });
+  const target = { key: 'alpha::alpha/fast', provider: 'alpha', model: 'alpha/fast', meta: { efforts: ['low', 'high'] } };
+  const state = { signal: undefined, counts: { calls: 0, tokensIn: 0, tokensOut: 0, cacheReadTokens: 0, cacheWriteTokens: 0 }, issues: [], targets: { [target.key]: {} } };
+  const out = await runTarget({ llm: fake.llm, get: () => undefined }, target, options, state, {});
+  const lruProbe = out.probes.find((p) => p.case === 'code-lru');
+  assert.equal(lruProbe.score, 1, lruProbe.note);
+  assert.match(lruProbe.note, /功能 7\/7；O\(1\) 断言.*通过/);
+});
+
 /* ---------- 客户端词典兜底：注册失败 / 设置接口不可用 / 宿主 active=zh 时也不出现英文键名 ---------- */
 check('client fallback: full zh dictionary is inlined and t() falls back locally when host locale registration throws and /settings fails', async () => {
   const root = new URL('../', import.meta.url);

@@ -78,14 +78,14 @@
 | `code-fix-closure` | mid | 改：`var i` 循环闭包陷阱（`makeCounters`） | 7 组，含 n=0 与两次独立调用 |
 | `code-compose-csv` | mid | 写：`parseCSV` → `sumColumn` 两个互相调用的函数 | 12 组，含末尾换行与随机列 |
 | `code-tdd-chunk` | mid | 测试先行：prompt 直接给断言，隐藏后 2 条 | 7 组，prompt 可见前 5 条 |
-| `code-lru` | **hard** | 写：`LRUCache` 类（`get`/`put` 均摊 O(1)） | 7 组功能断言（固定 1 + 随机 6）+ **O(1) 性能断言**（容量 8000 × 60000 次操作，独立 400ms 沙箱；数组 `indexOf/splice` 的 O(n) 实现约 350–400ms 会超时/失败） |
+| `code-lru` | **hard** | 写：`LRUCache` 类（`get`/`put` 均摊 O(1)） | 7 组功能断言（固定 1 + 随机 6）+ **O(1) 性能断言 2 条**（容量 4000 × 40000 次操作，独立 400ms 沙箱）：① 功能正确；② 在沙箱里统计 `Array.prototype` 线性方法（indexOf/splice/shift/slice/sort/forEach 等）被调用时的数组长度之和 `scans ≤ 2,000,000`。Map/双向链表实现 `scans` 为 0；任何靠数组扫描或重排维护顺序的 O(n) 实现都会到亿级。这样不依赖机器快慢，**不再只靠 400ms 墙钟超时**（第八轮 GitHub Actions 的快机器上 O(n) 数组实现曾 400ms 内跑完而被误判通过） |
 | `code-valid-parens` | **hard** | 写：`minRemovals` 有效括号最小删除 | 7 组，含固定 `())('` 与随机长串 |
 | `code-boundary-tags` | mid | 写：`normalizeTags(input)` 的边界处理（非数组返回 `[]`、非字符串元素忽略、trim、空串忽略、转小写、保序去重） | 10 组：5 组固定边界（`[]`、`null`、字符串、数字、`[null,3,undefined,'', '  ',{}]`）+ 5 组随机混合（含中文与 Unicode 标签） |
 | `code-trace` | mid | 读代码预测输出：`var` 闭包 / 箭头 `this` / 隐式转换与默认排序 | 3 小题（每行一题，`1)` `2)` `3)` 开头），输出只有几到几十字符；按 `normAnswer` 去空白/引号/markdown 星号、容忍中文逗号与空格差异后**整题相等**才计分，每题 1/3 |
 
 **防背诵（参数化断言）**：所有沙箱断言都由 `codeSeed` 经 PRNG 生成（`rngFor(seed, salt)`，每个用例独立 salt），每轮 `run` 默认随机 32 位种子并写入 `run.options.codeSeed`，同一 run 内 plan 与 run 用同一个种子；显式传 `codeSeed` 可复现。已有题型（sumEven/reverseWords/sumSquares/top2）的断言全部随机化，固定硬编码答案（如 `return 18`）对 6 组断言最多蒙对 1 组。回归测试用「参考实现 4 个种子全部通过 + 硬编码常数 ≤1/6 + 原 bug 必失败」三重验证。
 
-**难度标注**：计划项与探针上带 `difficulty: easy|mid|hard`（`lib/suites/capability.js` 的 `plan`/`run`），不影响加权（仍按各题 `weight`）。hard 题给 2–2.5 权重，`code-lru` 自身 `maxTokens` 为 800（未声明思考档时也保留）。性能断言与功能断言分两次沙箱调用：功能全过 + O(1) 通过 = 8/8；功能全过但 O(1) 失败 = 7/8（防止用线性数组蒙混过关）；语法错误/无代码仍是 0 分。
+**难度标注**：计划项与探针上带 `difficulty: easy|mid|hard`（`lib/suites/capability.js` 的 `plan`/`run`），不影响加权（仍按各题 `weight`）。hard 题给 2–2.5 权重，`code-lru` 自身 `maxTokens` 为 800（未声明思考档时也保留）。性能断言与功能断言分两次沙箱调用（`perfTestTotal=2`）：功能 7/7 + 性能 2/2 通过 = 9/9；功能全过但性能只过 1 条（功能对、扫描超限或超时）= 8/9（防止用线性数组蒙混过关）；语法错误/无代码仍是 0 分。
 
 **读代码题近零成本**：输入三段 1–4 行代码（~300 tokens），要求只输出三行结果；输出仅几到几十字符，maxTokens 200。三题分别考 `var` 循环闭包（输出 `3,3,3`，不是 `0,1,2`）、对象方法内箭头函数与对象字面量箭头函数的 `this` 差异（`5 undefined`）、`'5'-2`/`'5'+2` 与 `sort()` 默认字典序（`3|52|1,10,2`）。
 
@@ -231,10 +231,10 @@ node test/regressions.mjs         # 50 条回归断言（超时/中位数/burst/
 node test/insights.test.mjs       # insights 纯函数：targetHistory / compareTargets / detectDrift
 node test/report.test.mjs         # report 纯函数：toMarkdown / toHtml / escapeHtml
 node test/fit.test.mjs            # 任务适配推荐：映射表维度 id 真实性 / 适配分与缺席归一 / 强项短板 / 排名公式与固定 run 排序稳定性 / attachFit
-node test/round8.test.mjs         # 第八轮 15 条：Wilson/mean 区间、饱和题识别与权重守恒/自动采样、能力 caseStats、视觉按模态跳过、冷启动同轮成对比较、速度池 key、3 道新题判分、客户端词典兜底
+node test/round8.test.mjs         # 第八轮 16 条：Wilson/mean 区间、饱和题识别与权重守恒/自动采样、能力 caseStats、视觉按模态跳过、冷启动同轮成对比较、速度池 key、3 道新题判分、客户端词典兜底
 ```
 
-`smoke.mjs` 用 `test/fake-llm.mjs` 的假 LLM（无网络）跑完整引擎：目录解析、计时、全部能力判分、代码沙箱、落盘、CSV、运行中取消。`regressions.mjs` 针对评审问题逐条断言：超时判定、偶数样本中位数、burst 计数与预算、vm 纵深防御、summary/translate 判分、综合分跨运行一致性、稳定性缺失语义、计划即清单（`buildPlan` 派生与执行逐项一致、套件已拆分）、ITL/TTFT 抖动/思考占比/缓存复用率、语料前缀与 needle 同源、输出预算按是否声明思考档分级。`insights.test.mjs` 与 `report.test.mjs` 分别覆盖历史趋势/对比/漂移的边界输入，以及 Markdown/HTML 报告的结构、转义与不泄漏模型输出全文。`fit.test.mjs` 有 **15 条**：映射表结构、每个维度 id 都存在于真实 `capabilityScore().groups` 与 `targetMetrics()` 字段（以代码为准）、适配分公式与缺席归一、历史百分位与样本不足缺轴、强项/短板并列规则、固定 run 数据下排名顺序稳定（正反输入一致）、`summarizeRun` 与 `attachFit` 集成。`round8.test.mjs` 有 **15 条**：Wilson 区间与 meanInterval、稳定性 confidence 字段、饱和题识别（阈值/旧口径排除/近满分自动采样/权重守恒与挪给组合题与 hard 题）、`capabilityScore` 的 `caseStats`、自动采样与视觉跳过后的计划请求数、执行器自动采样 scores/spread 与视觉 0 请求、冷启动同轮成对比较与历史池优先、速度池 key 隔离 `reported` 与默认档语义、`format-conflict`/`tool-loop-revise`（4 轮闭环与分段判分）/`code-boundary-tags` 判分、端到端「历史饱和统计 → 权重调整 → 写回摘要 → 下一轮累计」、客户端 `locale.register` 抛错且 `/settings` 离线时 `t()` 仍返回中文不露键名。六个测试都用 `DSH_MODEL_BENCH_ROOT` 或纯函数夹具，不触碰真实 profile。
+`smoke.mjs` 用 `test/fake-llm.mjs` 的假 LLM（无网络）跑完整引擎：目录解析、计时、全部能力判分、代码沙箱、落盘、CSV、运行中取消。`regressions.mjs` 针对评审问题逐条断言：超时判定、偶数样本中位数、burst 计数与预算、vm 纵深防御、summary/translate 判分、综合分跨运行一致性、稳定性缺失语义、计划即清单（`buildPlan` 派生与执行逐项一致、套件已拆分）、ITL/TTFT 抖动/思考占比/缓存复用率、语料前缀与 needle 同源、输出预算按是否声明思考档分级。`insights.test.mjs` 与 `report.test.mjs` 分别覆盖历史趋势/对比/漂移的边界输入，以及 Markdown/HTML 报告的结构、转义与不泄漏模型输出全文。`fit.test.mjs` 有 **15 条**：映射表结构、每个维度 id 都存在于真实 `capabilityScore().groups` 与 `targetMetrics()` 字段（以代码为准）、适配分公式与缺席归一、历史百分位与样本不足缺轴、强项/短板并列规则、固定 run 数据下排名顺序稳定（正反输入一致）、`summarizeRun` 与 `attachFit` 集成。`round8.test.mjs` 有 **16 条**：Wilson 区间与 meanInterval、稳定性 confidence 字段、饱和题识别（阈值/旧口径排除/近满分自动采样/权重守恒与挪给组合题与 hard 题）、`capabilityScore` 的 `caseStats`、自动采样与视觉跳过后的计划请求数、执行器自动采样 scores/spread 与视觉 0 请求、冷启动同轮成对比较与历史池优先、速度池 key 隔离 `reported` 与默认档语义、`format-conflict`/`tool-loop-revise`（4 轮闭环与分段判分）/`code-boundary-tags` 判分、LRU 的 O(1) 确定性扫描计数（Map 通过 2/2、数组实现必失败）、端到端「历史饱和统计 → 权重调整 → 写回摘要 → 下一轮累计」、客户端 `locale.register` 抛错且 `/settings` 离线时 `t()` 仍返回中文不露键名。六个测试都用 `DSH_MODEL_BENCH_ROOT` 或纯函数夹具，不触碰真实 profile。
 
 ### 持续集成（GitHub Actions）
 

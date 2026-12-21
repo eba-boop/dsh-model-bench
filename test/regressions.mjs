@@ -513,7 +513,7 @@ check('csv: text starting with = + - @ (or TAB/CR) gets a leading space; normal 
         assert.equal(r.passed, r.total, `seed ${seed} ${c.id}: ${r.failures[0] ?? ''}`);
         if (c.perfTest) {
           const p = runCode(ref, [c.perfTest], { timeoutMs: 400 });
-          assert.equal(p.passed, 1, `seed ${seed} ${c.id} perf`);
+          assert.equal(p.passed, c.perfTestTotal ?? 1, `seed ${seed} ${c.id} perf`);
         }
       }
     }
@@ -528,11 +528,18 @@ check('csv: text starting with = + - @ (or TAB/CR) gets a leading space; normal 
   });
   check('hard LRU: O(1) perf assertion passes Map impl and rejects O(n) array impl', () => {
     const lru = codeCases({ codeSeed: 111 }).find((c) => c.id === 'code-lru');
+    assert.equal(lru.perfTestTotal, 2, 'perf assertion has two checks: functional correctness + bounded array scans');
     const slow = 'class LRUCache{constructor(cap){this.cap=cap;this.keys=[];this.vals=[]}get(k){const i=this.keys.indexOf(k);if(i<0)return -1;const v=this.vals[i];this.keys.splice(i,1);this.vals.splice(i,1);this.keys.push(k);this.vals.push(v);return v}put(k,v){let i=this.keys.indexOf(k);if(i>=0){this.keys.splice(i,1);this.vals.splice(i,1)}this.keys.push(k);this.vals.push(v);if(this.keys.length>this.cap){this.keys.shift();this.vals.shift()}}}';
     const functional = runCode(slow, lru.tests, { timeoutMs: 400 });
     assert.equal(functional.passed, functional.total, 'array LRU is functionally correct');
     const perf = runCode(slow, [lru.perfTest], { timeoutMs: 400 });
-    assert.equal(perf.passed, 0, 'O(n) array LRU must fail the O(1) assertion');
+    assert.ok(perf.passed < 2, `O(n) array LRU must fail the O(1) assertion (passed ${perf.passed}/2)`);
+    // 更慢的机器上数组实现可能直接超 400ms（仍然 < 2），快机器上则靠扫描计数被抓到；两种都不依赖墙钟速度。
+    assert.ok(perf.passed === 0 || perf.failures.some((f) => /o1-scans|timed out/i.test(f)), `unexpected failures: ${perf.failures.join(' | ')}`);
+    // 中间实现：用 Map 存值但用数组 indexOf/splice 维护顺序，同样应被扫描计数抓到
+    const mid = 'class LRUCache{constructor(cap){this.cap=cap;this.m=new Map();this.arr=[]}get(k){if(!this.m.has(k))return -1;var v=this.m.get(k);var i=this.arr.indexOf(k);if(i>=0){this.arr.splice(i,1);this.arr.push(k)}return v}put(k,v){if(this.m.has(k)){this.m.delete(k);var i=this.arr.indexOf(k);if(i>=0)this.arr.splice(i,1)}this.m.set(k,v);this.arr.push(k);if(this.arr.length>this.cap){this.m.delete(this.arr.shift())}}}';
+    const midPerf = runCode(mid, [lru.perfTest], { timeoutMs: 400 });
+    assert.ok(midPerf.passed < 2, `array-maintained LRU must fail the scan-limit check (passed ${midPerf.passed}/2)`);
   });
   check('read-code trace: exact answer 1, partial 2/3 → 2/3, empty 0; markdown tolerated', () => {
     const trace = capabilityCases({ longContextChars: 4000 }).find((c) => c.id === 'code-trace');
