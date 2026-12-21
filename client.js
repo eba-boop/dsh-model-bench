@@ -125,6 +125,12 @@ window.__ModuleLoader__.load({
       .dmb-chart-legend{display:flex;gap:14px;flex-wrap:wrap;margin-top:6px;font-size:12px;color:var(--dsw-alias-label-secondary)}
       .dmb-chart-legend i{display:inline-block;width:10px;height:3px;border-radius:2px;margin-right:5px;vertical-align:middle}
       .dmb-compare{margin-top:14px}
+      .dmb-fit{margin-top:14px}
+      .dmb-fit-tags{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+      .dmb-fit-tags button{border:1px solid var(--dsw-alias-border-l2);background:transparent}
+      .dmb-fit-tags button.dmb-active{border-color:var(--dsw-alias-brand-primary);color:var(--dsw-alias-label-primary);font-weight:500;background:var(--dsw-alias-interactive-bg-active,transparent)}
+      .dmb-fit-sentence{font-size:11.5px;color:var(--dsw-alias-label-secondary);line-height:1.5}
+      .dmb-fit-driver{display:block;font-size:11.5px;line-height:1.5}
       .dmb-selects{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin-top:8px}
       .dmb-selects label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--dsw-alias-label-secondary);min-width:160px}
       .dmb-card.page{padding:16px 18px}
@@ -279,6 +285,84 @@ window.__ModuleLoader__.load({
               })))) : h('div', { className: 'dmb-empty' }, t('compareEmpty'))) : null);
     }
 
+    /**
+     * 任务适配排名（纯前端、全确定性，不发任何请求）：
+     * 按该任务类型的适配分从高到低排序；并列按 target.key 字典序（保证跨渲染稳定）；
+     * 与上一名的差距 = 上一名分数 − 本名分数（第一名/缺席为 null）；drivers = 该任务下贡献分最高的 2 个维度。
+     * 排名只用 run 里已算好的 target.fit.tasks（服务端按 lib/fit.js 的 FIT_TASKS 权重映射表生成）。
+     */
+    function rankFit(targets, taskId) {
+      const rows = [];
+      for (const target of targets ?? []) {
+        const fit = target?.fit?.tasks?.find((x) => x.id === taskId);
+        if (!fit) continue;
+        const dims = (fit.dims ?? []).slice().sort((a, b) => (b.contribution ?? 0) - (a.contribution ?? 0) || (b.normalizedWeight ?? 0) - (a.normalizedWeight ?? 0));
+        rows.push({ key: target.key, label: target.label ?? target.key, score: fit.score == null ? null : fit.score, strong: fit.strong ?? null, weak: fit.weak ?? null, drivers: dims.slice(0, 2) });
+      }
+      rows.sort((a, b) => {
+        const sa = a.score == null ? -Infinity : a.score;
+        const sb = b.score == null ? -Infinity : b.score;
+        if (sb !== sa) return sb > sa ? 1 : -1;
+        const ka = String(a.key ?? ''); const kb = String(b.key ?? '');
+        return ka < kb ? -1 : ka > kb ? 1 : 0;
+      });
+      let prev = null;
+      return rows.map((row) => {
+        const gap = prev != null && prev.score != null && row.score != null ? Math.round((prev.score - row.score) * 10) / 10 : null;
+        if (row.score != null) prev = row;
+        return { ...row, gap };
+      });
+    }
+
+    /** 任务适配推荐 + 任务类型对比排名：结果页展示每个模型的推荐任务（含强项/短板），并按选中的任务类型给本轮模型排名。 */
+    function FitPanel({ t, run }) {
+      const targets = run?.targets ?? [];
+      const [taskId, setTaskId] = useState('');
+      useEffect(() => { setTaskId(''); }, [run?.id]);
+      const withFit = targets.filter((x) => Array.isArray(x?.fit?.tasks) && x.fit.tasks.length);
+      const taskOrder = [];
+      for (const target of withFit) for (const task of target.fit.tasks) if (!taskOrder.some((x) => x.id === task.id)) taskOrder.push({ id: task.id, labelKey: task.labelKey ?? `fitTask_${task.id}` });
+      const activeId = taskOrder.some((x) => x.id === taskId) ? taskId : taskOrder[0]?.id;
+      const ranking = activeId ? rankFit(withFit, activeId) : [];
+      if (!withFit.length) return null;
+      const taskLabel = (task) => t(task.labelKey ?? `fitTask_${task.id}`);
+      const dimLabel = (d) => t(d.labelKey ?? `fitDim_${d.id}`);
+      return h('div', { className: 'dmb-card dmb-section dmb-fit' },
+        h('h3', null, t('fitTitle')),
+        h('p', { className: 'dmb-hint' }, t('fitHint')),
+        h('div', { style: { marginTop: 12, display: 'flex', flexDirection: 'column', gap: 10 } }, withFit.map((target) => {
+          const tasks = target.fit.tasks.filter((x) => x.score != null).slice().sort((a, b) => b.score - a.score || (taskOrder.findIndex((o) => o.id === a.id) - taskOrder.findIndex((o) => o.id === b.id)));
+          const best = tasks[0];
+          if (!best) return h('div', { key: target.key, className: 'dmb-history-row' }, h('b', null, target.label), ' — ', t('fitNone'));
+          const rec = tasks.slice(0, 3);
+          const sentence = (task) => [
+            task.strong ? t('fitStrong', { dim: dimLabel(task.strong), score: fmtScore(task.strong.score) }) : null,
+            task.weak ? t('fitWeak', { dim: dimLabel(task.weak), score: fmtScore(task.weak.score) }) : t('fitNoWeak'),
+          ].filter(Boolean).join(' · ');
+          return h('div', { key: target.key, className: 'dmb-history-row', style: { alignItems: 'flex-start' } },
+            h('div', { className: 'dmb-history-main' },
+              h('div', { className: 'dmb-history-title' }, target.label),
+              h('div', { className: 'dmb-history-meta' }, t('fitTargetBest', { task: taskLabel(best), score: fmtScore(best.score) })),
+              // 推荐的任务范围（前 3 个）：每个适配分各附一条「强项 / 短板」模板说明。
+              rec.map((task) => h('div', { key: task.id, className: 'dmb-fit-sentence', style: { marginTop: 4 } },
+                h('span', { className: `dmb-pill${task.id === best.id ? ' dmb-pass' : ''}`, style: { marginRight: 6 } }, `${taskLabel(task)} ${fmtScore(task.score)}`),
+                sentence(task)))));
+        })),
+        h('h3', { style: { marginTop: 18 } }, t('fitRankTitle')),
+        h('p', { className: 'dmb-hint' }, t('fitRankHint')),
+        h('div', { className: 'dmb-fit-tags', role: 'tablist' }, taskOrder.map((task) => h('button', {
+          key: task.id, type: 'button', role: 'tab', 'aria-selected': task.id === activeId, className: task.id === activeId ? 'dmb-active' : '', onClick: () => setTaskId(task.id),
+        }, taskLabel(task)))),
+        ranking.length ? h('div', { className: 'dmb-table-wrap' }, h('table', null,
+          h('thead', null, h('tr', null, h('th', null, '#'), h('th', null, t('fitRankColModel')), h('th', null, t('fitRankColScore')), h('th', null, t('fitRankColGap')), h('th', null, t('fitRankColDrivers')))),
+          h('tbody', null, ranking.map((row, i) => h('tr', { key: row.key },
+            h('td', { className: 'dmb-num' }, String(i + 1)),
+            h('td', null, h('span', { className: 'dmb-name', title: row.label }, row.label)),
+            h('td', { className: 'dmb-num', title: [row.strong ? t('fitStrong', { dim: dimLabel(row.strong), score: fmtScore(row.strong.score) }) : null, row.weak ? t('fitWeak', { dim: dimLabel(row.weak), score: fmtScore(row.weak.score) }) : null].filter(Boolean).join(' · ') }, fmtScore(row.score)),
+            h('td', { className: 'dmb-num' }, i === 0 ? t('fitRankFirst') : (row.gap == null ? '—' : (row.gap === 0 ? '0.0' : `−${row.gap.toFixed(1)}`))),
+            h('td', null, row.drivers.map((d) => h('span', { key: d.id, className: 'dmb-fit-driver' }, `${dimLabel(d)} · ${fmtScore(d.score)} · ${t('fitWeight', { weight: Math.round((d.normalizedWeight ?? 0) * 100) })}`)))))))) : h('div', { className: 'dmb-empty' }, t('fitRankEmpty')));
+    }
+
     /* ------------------------------------------------------------------ 设置页 */
     function Setup(props) {
       const { t, catalog, selected, setSelected, options, setOption, suites, toggleSuite, busy, starting, start, catalogError, refreshCatalog, loadingCatalog } = props;
@@ -366,7 +450,21 @@ window.__ModuleLoader__.load({
         h('label', { className: 'dmb-field' }, t('keepOutput'), num('keepOutputChars', 100, 200, 8000)),
         h('label', { className: 'dmb-field' }, t('retry'), num('retry', 1, 0, 2)),
         h('label', { className: 'dmb-field' }, t('capabilityVariance'), varianceSelect),
-        h('label', { className: 'dmb-field' }, t('vision'), visionSelect));
+        h('label', { className: 'dmb-field' }, t('vision'), visionSelect),
+        // 以下 4 项之前只在 README 参数表/后端 defaults 里，页面没有输入框（用户改不到）——现在补齐。
+        // codeSeed 为 0 表示每轮随机（后端随机生成并写入 run.options.codeSeed，传正整数可复跑同一套代码断言）。
+        h('label', { className: 'dmb-field' }, t('perfMaxTokens'), num('perfMaxTokens', 64, 64, 4096)),
+        h('label', { className: 'dmb-field' }, t('capabilityMaxTokens'), num('capabilityMaxTokens', 256, 256, 16384)),
+        h('label', { className: 'dmb-field' }, t('parallelTargets'), num('parallelTargets', 1, 1, 3)),
+        h('label', { className: 'dmb-field' }, t('codeSeed'), h('input', {
+          type: 'number', value: Number.isFinite(Number(options.codeSeed)) && Number(options.codeSeed) > 0 ? Number(options.codeSeed) : 0,
+          step: 1, min: 0, max: 4294967295, disabled: busy,
+          onChange: (e) => {
+            const v = e.target.value;
+            if (v === '' || v === '0') { setOption('codeSeed', undefined); return; }
+            setOption('codeSeed', Number(v));
+          },
+        })));
 
       const actions = h('div', { className: 'dmb-actions' },
         h('button', { type: 'button', className: 'dmb-sm', disabled: busy || savingDefaults || !defaultsDirty, onClick: saveDefaults }, savingDefaults ? t('savingDefaults') : t('saveDefaults')),
@@ -431,7 +529,7 @@ window.__ModuleLoader__.load({
       const full = probe.text ?? '';
       const text = open ? full : full.slice(0, 360);
       const score = probe.score;
-      // score 是数值（均值）或 [mean, spread] 两元组（旧口径兼容）；spread 是极差。
+      // score 是数值（方差模式下为均值）；旧口径的 [mean, spread] 两元组也兼容；spread 是极差。
       const mean = Array.isArray(score) ? score[0] : score;
       const spread = Number.isFinite(probe.spread) ? probe.spread : Array.isArray(score) ? score[1] : null;
       const state = probe.ok === false ? 'fail' : mean == null ? '' : scoreClass(mean);
@@ -579,6 +677,8 @@ window.__ModuleLoader__.load({
       const [planned, setPlanned] = useState(null);
       const pollRef = useRef(null);
       const mountedRef = useRef(true);
+      // 派生状态：必须在任何 effect（包括依赖数组求值）之前声明，否则 [running] 会命中 TDZ 抛 ReferenceError。
+      const running = run?.status === 'running' || run?.status === 'cancelling';
 
       useEffect(() => { mountedRef.current = true; return () => { mountedRef.current = false; if (pollRef.current) clearInterval(pollRef.current); }; }, []);
 
@@ -671,7 +771,14 @@ window.__ModuleLoader__.load({
         if (!run || starting || running) return;
         setStarting(true); setStartError(null); setRun(null); setSelectedKey(null);
         try {
-          const targets = (run.targets ?? []).map((row) => ({ provider: row.provider, model: row.model, label: row.label }));
+          // 只提交「有失败/未满分探针」的目标：没有失败的目标不该被服务端当成全量目标重跑一整轮（浪费 token）。
+          // 直接提交全部目标也无妨：服务端 start({retryOf}) 会为每个目标只挑失败探针、跳过没有失败的目标；
+          // 这里先过滤只是为了少传无用项，并顺带支持 brief 摘要（没有 probes 时退化为全部目标交给服务端筛选）。
+          const hasFailures = (row) => !Array.isArray(row.probes) || row.probes.some((p) => !p.skipped && (p.ok === false || (Number.isFinite(p.score) && p.score < 1)));
+          const targets = (run.targets ?? [])
+            .filter(hasFailures)
+            .map((row) => ({ provider: row.provider, model: row.model, label: row.label }));
+          if (!targets.length) { setStartError(t('retryFailed')); return; }
           const value = await api('/runs', { body: { targets, options: run.options ?? {}, retryOf: run.id } });
           if (!mountedRef.current) return;
           setRun(value.run); setView('results'); setSelectedKey(value.run.targets?.[0]?.key ?? null);
@@ -734,7 +841,6 @@ window.__ModuleLoader__.load({
         return () => { alive = false; clearTimeout(timer); };
       }, [options, suites, selected.size, catalog]);
 
-      const running = run?.status === 'running' || run?.status === 'cancelling';
       const total = run?.targets?.reduce((sum, x) => sum + (x.total ?? 0), 0) ?? 0;
       const doneCount = run?.targets?.reduce((sum, x) => sum + (x.done ?? 0), 0) ?? 0;
       const elapsed = run ? Math.max(0, Math.round((Date.parse(run.finishedAt ?? new Date(nowTick).toISOString()) - Date.parse(run.createdAt)) / 1000)) : 0;
@@ -809,7 +915,8 @@ window.__ModuleLoader__.load({
                 ? h('button', { type: 'button', disabled: starting, onClick: retryFailed }, starting ? t('retryingFailed') : t('retryFailed')) : null),
             startError ? h('div', { className: 'dmb-notice dmb-err', role: 'alert' }, startError) : null),
           current ? h(TargetDetail, { key: current.key, t, target: current, onClose: () => setSelectedKey(null) }) : null,
-          (run.targets?.length ?? 0) > 1 ? h(ComparePanel, { t, run }) : null);
+          (run.targets?.length ?? 0) > 1 ? h(ComparePanel, { t, run }) : null,
+          h(FitPanel, { t, run }));
       } else {
         body = h(React.Fragment, null,
           options ? h(Setup, { t, catalog, catalogError, selected, setSelected, options, setOption, suites, toggleSuite, busy: starting || running, starting, start, refreshCatalog: loadCatalog, loadingCatalog }) : null,
@@ -888,6 +995,6 @@ window.__ModuleLoader__.load({
       }
     }
 
-    return { name: 'dsh-model-bench-client', inject: ['slots', 'locale'], apply, BenchPage, BundleCard, BenchGlyph, zh: FALLBACK_ZH, en: FALLBACK_EN };
+    return { name: 'dsh-model-bench-client', inject: ['slots', 'locale'], apply, BenchPage, BundleCard, BenchGlyph, FitPanel, rankFit, zh: FALLBACK_ZH, en: FALLBACK_EN };
   },
 });

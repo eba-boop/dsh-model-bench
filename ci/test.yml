@@ -41,7 +41,7 @@ jobs:
       - name: Offline tests
         run: |
           # test/fake-llm.mjs is a helper module, not a suite.
-          for f in test/smoke.mjs test/regressions.mjs; do
+          for f in test/smoke.mjs test/regressions.mjs test/insights.test.mjs test/report.test.mjs test/fit.test.mjs; do
             echo "::group::$f"
             node "$f" || exit 1
             echo "::endgroup::"

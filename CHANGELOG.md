@@ -2,6 +2,78 @@
 
 针对评审意见做的修复与收紧，原有前后端功能保持不变。当前口径版本：`perfProfile = 2026-12-v3`（v3 起 prefill 新增中文 ZH 档、prefill 与暗号文档同源；v2 历史自动排除出速度池）。
 
+## 第七轮：任务适配推荐 + 任务类型对比排名（2026-12-21）
+
+在现有评测结果之上新增两块展示，**不新增任何模型请求 / 不新增 HTTP 接口 / 不引入新依赖**，只对已有 run 数据做确定性重组与计算（推荐逻辑不调用 LLM）。
+
+| 新增项 | 位置 | 内容 |
+|---|---|---|
+| 映射表 `FIT_TASKS` | `lib/fit.js` | 唯一可维护的权重表（8 类任务，权重和为 1）：写代码 = 代码 0.60 + decodeTps 0.25 + 稳定性 0.15；修改/调试 = 代码 0.45 + 代码阅读 0.30 + 思考占比 0.25；读代码 = 代码阅读 0.70 + 代码 0.20 + 思考占比 0.10；日常办公 = 指令遵循 0.30 + 结构化 0.25 + prefillTTFT.S 0.15 + prefillTTFT.ZH 0.10 + itlP50Ms 0.20；PPT/长文 = 结构化 0.30 + 指令遵循 0.30 + decodeTps 0.25 + 视觉 0.15；长文档 = 长上下文 0.50 + prefillTTFT.L 0.20 + prefillTTFT.ZH 0.10 + cacheReuse.rate 0.20；Agent = 工具调用 0.60 + 稳定性 0.40；快速问答 = prefillTTFT.S 0.40 + itlP50Ms 0.35 + 稳定性 0.25。维度 id 与 `capabilityScore().groups` 的分组名、`targetMetrics()` 的字段路径逐一对应（测试以真实输出校验，不靠手写猜测）。 |
+| 适配分计算 | `lib/fit.js` `computeTargetFit` / `percentileOf` / `percentilesFor` / `speedPoolsFromPeers` / `attachFit`；`lib/bench.js` `summarizeRun` | 适配分 = Σ(权重 × 维度分) ÷ Σ(可用权重)（缺席归一；全缺为 null）。速度类维度复用 `summarizeRun` 同一历史池（最近 20 条 done、非 retryOf、同 `perfProfile`、`parallelTargets===1`，按实际生效档位分组）转 0–100 百分位，样本不足 8 按缺轴；`cacheReuse.rate`/`reasoning.rate` 直接 ×100（`reasoning.reported=false` 视为未知而非 0%）。每个任务给出 `strong`/`weak`（可用维度最高/最低一个，模板拼一句话）与 `drivers`（贡献分 = 归一化权重 × 维度分，降序前 2）。`summarizeRun` 把 `speedPercentiles` 与 `fit` 写入 target；`toSummary` 同步摘要字段；旧 run 在 `runner.get` 时现场 `attachFit` 补算（不写盘、不发请求），`retryOf` 记录 `fit:null`。 |
+| 结果页展示 | `client.js` `FitPanel` / `rankFit` | **任务适配推荐**：每个目标显示「最匹配任务：X 分」，列前 3 个推荐任务（标签 + 适配分）并各附「强项：… · 短板：…」一句模板说明；只有一个可用维度时短板显示「可用维度只有一项，暂无短板」。**任务类型对比排名**：一排 8 个任务类型标签（中英双语），点击任一类型切换排名表——按该类型适配分从高到低（并列按 `target.key` 字典序，顺序稳定），显示适配分、与上一名的差距（上一名分数 − 本名分数，第一名为「第一名」）与该类型最影响得分的 2 个维度（维度名 · 得分 · 归一化权重%）。**纯前端计算**，数据来自 `target.fit`，不发请求、不新增接口。 |
+| 双语词典 | `locale/zh.json`、`locale/en.json` | 各新增 42 个 `fit*` 键（8 个任务类型 + 14 个维度名 + 强项/短板/缺席/权重/贡献/排名表头等界面文案），205 → **247 键**，两侧键数与占位符一致。 |
+| 回归测试 | `test/fit.test.mjs`（新增）、`package.json`、`ci/test.yml`、`.github/workflows/test.yml` | **15 条**离线断言：映射表结构（8 任务、权重和 1、每维有 labelKey）；每个能力分组维度 id 存在于真实 `capabilityScore().groups`、每个性能维度路径存在于真实 `targetMetrics()` 字段；8 类任务各自绑定的维度来源符合需求；固定夹具下 8 个适配分的加权和精确值；缺席归一与全缺为 null；速度维度只用百分位（原始 decodeTps=9999 不影响）且池 < 8 为 null；`reasoning.reported=false` 记未知、`cacheReuse` 0 合法；强项/短板并列规则；drivers 取贡献前 2；固定 run 下 write-code / read-code 排名顺序、与上一名差距、正反输入一致；Agent 单维排名；`summarizeRun` 写入 fit 与 `speedPercentiles`；`attachFit` 补算旧记录且幂等、不改 `retryOf`；重排输入后 8 类任务排名全部稳定。 |
+| 文档 | `README.md`、本文件 | 新增「任务适配推荐与任务类型排名（`lib/fit.js`）」小节：映射表、速度百分位口径、缺席归一、强项/短板规则、UI 位置、旧记录兼容；测试说明从「四个」改为「五个」，locale 键数 247，CI 离线循环加入 `test/fit.test.mjs`。 |
+
+**验证**：`smoke` `ALL OK`、`regressions` **50 条**、`insights` ok、`report` ok、`fit` **15 条**全过；全部 JS `node --check` 0 失败。真实旧 run（`20261221094621-3kit4`）经 `runner.get` 补算：`llm.stream` 调用 0 次、`axes` 不变、`speedPercentiles` 全 null（历史池不足 8）、8 类任务均得出适配分与强项/短板（如 `long-doc` 86.3：长上下文 100 强项 / 缓存复用率 52 短板）。
+
+## 第六轮：评审问题修复（2026-12-21）
+
+对评审列出的 15 项逐条核实：**全部仍存在并已修复**（`test/regressions.mjs` 36 → **50 条**，`smoke`/`insights`/`report` 全过）。修复前后行为对比：
+
+| # | 问题 | 修复 | 验证 |
+|---|---|---|---|
+| 1 | **方差模式少记账**：非 `tool-loop` 用例重复 2 次时只保留第一轮 probe，`calls` 记 2 次但 token/耗时/ok/finish 只算 1 次 | `lib/suites/capability.js`：`const probe = mergeProbes(rounds.map(r => r.probe))` 对所有 kind 生效（不再只限 `tool-loop`）；`mergeProbes` 补 `reasoningChars` 求和、任意一轮失败时 `finish/code/error` 取失败轮、保留 `toolCalls`（方差模式下 `tool-loop` 首轮调用不被最后一轮覆盖）；`depthHits` 跨采样合并；`note` 用最后一轮 verdict | 假 LLM 实跑 `capabilityVariance`：`counts.calls=44` 与实际 stream 调用数一致，`tokensOut=841 / tokensIn=2562`（旧值 542/1862），逐探针 token 之和 == counts |
+| 2 | **retryOf 把无失败目标整轮重跑**：`onlyProbes` 只给命中目标加，其他目标走全量 | `lib/run.js`：`start({retryOf})` 解析上一轮失败探针后 `wanted = wanted.filter(entry => retryIndex.has(key))`，没有失败探针的目标**不建**（不建 target、不发请求）；一个都不剩时报「所选目标在上一轮没有可重跑的失败探针」。`lib/bench.js`：`onlyProbes` 存在（含空数组）即按子集过滤，空数组不再退回全量。`client.js` `retryFailed` 只提交有失败探针的目标（无 probes 的摘要退化时交给服务端筛） | alpha 1 条失败 + beta 全满分、前端把两个目标都传回：重跑只含 alpha、1 探针、1 请求 |
+| 3 | **重跑记录污染历史**：axes/grade 只按重跑子集算，status 记 done，进入速度池/漂移基线/趋势图 | `lib/run.js`：重跑结束 `run.status='partial'`；`summarizeRun` 新增 `retry` 选项，重跑一律 `axes` 全 null、`grade:'n/a'`、`summary={retry:true,evaluated:0}`，不写漂移（`drift:null`）；速度池历史过滤 `!r.retryOf`；`lib/insights.js` `detectDrift` 与 `targetHistory` 跳过 `run.retryOf` 记录 | 重跑 run `status=partial, retryOf=原id, axes 全 null, grade=n/a`；构造目标汇总时池 `tpsSamples=0/runs=0`；`targetHistory` 只 1 个点；`detectDrift.previous=null` |
+| 4 | **工具 `detail` 的 `failures` 恒空**：`runner.get(...,{probes:false})` 剥掉 probes 后 `compact` 再从空数组筛 | `lib/run.js` `publicRun` 在剥探针前先算精简 `failures`（最多 20 条：probe/suite/ok/code/note/text 截 160）并挂到每个 target 上（摘要与详情都带，体积小）；`lib/tools.js` `detail` 优先用 `target.failures`，带 probes 的替身 run 再从 probes 兜底筛；`run` 分支顺带处理 `runner.get` 返回 null | 假 run 1 条失败 + `probes:false`：`detail:true` 返回 `failures.length=1`（logic-trap + 原始输出），render 文本含「失败/异常明细」；`detail:false` 无该字段 |
+| 5 | **沙箱守卫误杀 + `judge` 死分支**：`// process every element` 被拒，且 `!ran` 先判成「没有可执行代码」0 分 | `lib/sandbox.js`：`FORBIDDEN` 改为调用形态（`process\s*(?:\.|\[|\?\.|\()`、`require(`、`import(`、`fetch(`、`eval(`、`Function(`、`globalThis`、`child_process`）；新增 `stripComments` 只对去注释后的代码做守卫匹配。`lib/suites/capability.js` `judge`：先判 `executed.skipped`——`no-code` 记 0 分，`too-long` / `rejected-by-guard` 记 `score:null, skipped:<原因>`（不计权重，方差模式全跳过时同样标 skipped；部分跳过时不写 `skipped` 字段、以 `skippedSamples` 保留有效样本均值） | 注释含 process 的代码 `unsafe=false` 且沙箱 1/1 通过；`process.exit(1)`/`require("fs")`/`child_process` 仍拒绝；守卫拒绝→`score:null, skipped:'rejected-by-guard'`，超长→`skipped:'too-long', score:null`，空回答→0 分，答错→0 分 |
+| 6 | **vm 超时管不住微任务**：`Promise.resolve().then(f)` 自循环 0ms 返回后占死事件循环 | `lib/sandbox.js`：`createContext(..., { codeGeneration:{strings:false,wasm:false}, microtaskMode:'afterEvaluate' })`，微任务在 `runInContext` 的 `timeout` 内排空；实测微任务死循环 200ms 被 `ERR_SCRIPT_EXECUTION_TIMEOUT` 截断，进程仍存活（`while(true)` 同步死循环照旧截断） | 回归断言：`runCode("Promise.resolve().then(function f(){Promise.resolve().then(f)})", ..., {timeoutMs:200})` 200ms 内返回 `ran:true, passed:0, failures:["Script execution timed out after 200ms"]`，之后 setTimeout 正常触发 |
+| 7 | **cancel 探针惩罚快模型**：700ms 内自然输出完 → `ok:false`、优雅收尾记 0 | `lib/suites/stability.js`：`result.ok && finish!=='aborted'` 时记 `ok:true, skipped:'completed-before-abort'`（不计入优雅收尾、不标失败）；只有真的未在 700ms 内以 `aborted` 收尾才记 0 | 模拟毫秒级输出 `finish:'stop'`：探针 `skipped='completed-before-abort'`、`ok:true`，`stability.skipped` 含 `cancel`、`gracefulChecked=2`、分数不变 |
+| 8 | **budgetRequests 是每目标上限**：2 目标 budget=10 实际发 20 次 | `lib/run.js`：`state.budget = { used:0, limit: options.budgetRequests }` 整轮共享（`noted` 标记也挂预算对象上，提示只记一次）；`lib/bench.js` `runTarget` 用 `state.budget ?? 本地预算`（单独调 `runTarget` 的测试行为不变） | 2 目标 budget=10 实跑：`counts.calls=10`、issues 含预算提示、后一目标 `partial` |
+| 9 | **effort-honesty 算了分不进总分** | 核实为**有意观察项**（不是 bug）：`stabilityScore` 只读 `discipline` + truncate/stop/cancel；已在 README「稳定性分」明确写「effort-honesty 目前是观察项：结果页与失败重跑会展示它的 score，但不计入任一总分」 | 文档更新；回归里 `stability` 分数公式未改（旧断言不变） |
+| 10 | **死配置与默认值不一致**：`maxConcurrentRuns` 未使用、`autoOpenSidebar` 前端从未读、`normalizeDefaults` 空 suites 回落到含 `security` 的 ALL_SUITES | `lib/run.js`：`createRunner(ctx, store, { maxConcurrentRuns })`（支持数字或 getter 函数），`start()` 在 `runs.size >= 上限` 时抛「同时运行中的评测已达上限 N…」；`index.js` 传 `() => current.maxConcurrentRuns`（保存配置即时生效）、删除 `autoOpenSidebar`、`normalizeDefaults` 空 suites 回落到 `DEFAULT_OPTIONS.suites`（三套件不含 security）；`readSettings` 下发 `maxConcurrentRuns` 不再下发 `autoOpenSidebar` | 上限 1 时第二个 start 抛错；改成 2 后两个 run 同时在跑（`active().length=2`）；`resolveOptions({suites:[]})` 只有三套件 |
+| 11 | **resolveOptions 零值/空值回退错**：`repeats:0→2`、`retry:null→0`、`burst:0→1` 等混用 `||` 与 `Number(null)=0` | `lib/run.js`：新增 `intOption(value, fallback, min, max)`——`null/undefined/''/非有限数` 一律回退默认值，其余 `clamp(Math.round(n), min, max)`；16 个数值选项全部改用它（`retry:null` 现回退 1，`repeats:0` 钳到下限 1，`timeoutMs:0` 钳到 5000，`gapMs:0` 保留 0） | `resolveOptions({repeats:0,timeoutMs:0,retry:null,burst:0})` → `{repeats:1, timeoutMs:5000, retry:1, burst:1, gapMs:300}` |
+| 12 | **已 abort 的 signal 不会触发回退**：取消后 tool-loop 第二轮/方差第二次采样仍发请求 | `lib/engine.js` `callOnceAttempt`：入口 `if (signal.aborted) relay(); else signal.addEventListener('abort', relay, {once:true})`；`if (!controller.signal.aborted)` 才进入 `for await (llm.stream(...))`，预取消直接按 `aborted/ABORTED` 收尾且不发流 | 预取消 `callOnce`：`stream` 调用 0 次、`finish:'aborted', code:'ABORTED'`；第 1 次调用后取消的方差 run：总 stream 调用 1 次（只记录首条中止探针，不出现第二次采样） |
+| 13 | **速度池窗口先切后筛**：`run.js` 先 `slice(0,20)` 再过滤，合格样本被挤掉；`store.list()` 连续读两次 | `lib/run.js`：`history` 只 `filter(row => row.id !== run.id && !row.retryOf)` 不提前 slice（`summarizeRun` 内部先按 `status==='done' && !retryOf && perfProfile && parallelTargets===1` 过滤再取前 20）；同一份 `history` 同时传给 `summarizeRun` 与 `detectDrift`，消除第二次 `store.list()`；`lib/bench.js` 历史池过滤加 `!r.retryOf` | 25 条不合格（旧 profile / 并行）+ 8 条合格：`tpsSamples=8, runs=8`，速度分非空（旧实现会为 null/样本不足） |
+| 14 | **重启后残留 running 行卡在「运行中」且删不掉** | `lib/store.js`：构造时 `recoverInterrupted()` 把索引里 `running/cancelling` 行改为 `interrupted`（同时改写对应 run 文件），`load()` 对 `cancelling` 也归一为 `interrupted`；这样 UI 的历史行不再是 running，删除按钮可用 | 写入 running 的索引+文件后重新 `new RunStore`：`list()` 与 `load()` 均为 `interrupted` |
+| 15 | **文档漂移低**：README 旧数字；页面参数区缺 `capabilityMaxTokens`/`perfMaxTokens`/`codeSeed`（及 `parallelTargets`） | `client.js` `Options` 新增 4 个输入框（`perfMaxTokens` 64–4096、`capabilityMaxTokens` 256–16384、`parallelTargets` 1–3、`codeSeed` 1–2^32−1，填 0/留空=每轮随机）；`locale/zh.json`、`en.json` 各 +4 键（201→**205 键**）；README/tools 描述统一为「声明档位 49 探针/53 请求，未声明 48/52」，参数表标注「页面参数区可调」，回归数改为 50，locale 键数改为 205 | JSON 合法且 zh/en 均 205 键；四个测试脚本全过 |
+
+> 附注：`format-constraint` 等用 Fake LLM 的测试断言不受影响；新增的 `skipped` 用例在 `capabilityScore` 中不计权重（沿用原有 `skipped` 语义）。`test/regressions.mjs` 新增 14 条（其中「方差合并」「retryOf 跳过无失败目标」「retryOf 不进池/趋势/漂移」「pre-aborted 不再发请求」为直接对应评审实测的断言），总数 36 → 50。
+
+## 第五轮：20 项优化（2026-12-21）
+
+对应上游提交 `fbe42260`（insights / report / retry / tool-loop / security 等）。默认选项（`repeats=2`、`stabilityRepeats=4`、`burst=4`）下，模型声明了思考档时为 **49 探针 / 53 请求**，未声明任何思考档时为 **48 探针 / 52 请求**。
+
+| # | 优化项 | 实现位置 | 内容 |
+|---|---|---|---|
+| 1 | 目标历史趋势 | `lib/insights.js` `targetHistory`；`lib/web.js` `GET /target-history`；`client.js` `TrendTab` / `TrendChart` | 按 `provider + model`（可选 `effort`、`limit`）取历次 done/partial 运行的三轴成绩点，按 `finishedAt/createdAt` 升序；详情页「历史趋势」标签用纯 SVG 折线画能力/速度/稳定性 0–100 变化，缺失点断开。 |
+| 2 | 同轮对比 | `lib/insights.js` `compareTargets`；`lib/web.js` `GET /runs/:id/compare?a=&b=`；`client.js` `ComparePanel` | 同一轮运行里两个目标并排：四轴分数与差值；探针按 `suite + '::' + (case ?? label)` 对齐，列出 A/B 分数、差值与 both/onlyA/onlyB/failedA/failedB 计数；目标数 > 1 时结果显示对比面板。 |
+| 3 | 失败探针重跑 | `lib/run.js` `probeKeyOf` / `isFailedProbe` / `start({ retryOf })`；`lib/bench.js` `onlyProbes`；`client.js` `retryFailed` | `retryOf` 载入上一轮，按目标汇总 `ok===false` 或有限分数 `<1` 的探针（跳过的不算），以 `suite::case/label` 键过滤计划只重跑这些探针；无可重跑探针时明确报错。界面结果区出现「只重跑失败探针」按钮，工具支持 `retryOf` 参数。 |
+| 4 | md / html 报告 | `lib/report.js` `toMarkdown` / `toHtml`；`lib/web.js` `/export/:id/md`、`/export/:id/html`；`client.js` `ExportLink` | 自包含 Markdown / HTML 报告（无脚本、无外部资源）；动态文本经 `escapeHtml`，Markdown 表格转义竖线与标签；只展示 `probe.note`（截断 200 字符），不写模型输出全文 `probe.text`；历史列表与结果区都提供 JSON / CSV / Markdown / HTML 导出链接。 |
+| 5 | locale 下发与实时用量 | `lib/locale.js`；`index.js`；`lib/web.js` `GET /settings`；`client.js` `apply()` / `liveUsage` | 界面词典唯一来源为 `locale/zh.json`、`locale/en.json` 的 `ui`（各 **201 键**），Host 读取后随 `GET /settings` 下发；客户端先注册 2 个兜底键，设置到达后先 dispose 旧注册再注册完整词典。进度条新增实时用量「已用 N 请求 / 约 M tokens」（`calls` 与 `tokensIn + cacheReadTokens + tokensOut`）。 |
+| 6 | 漂移提示 | `lib/insights.js` `detectDrift`；`lib/run.js`；`client.js` 漂移提示条 | 取同 key（或 provider+model）、同实际生效档位、同 `perfProfile` 的最近一次历史能力分为基线，`|当前 − 基线| > 5` 标 `suspect` 并记 `delta/previous/previousRunId/previousAt`；结果页显示「⚠️ 该模型可能在后台更新」及差值明细；摘要索引保留 `drift`。 |
+| 7 | 瞬时重试 | `lib/engine.js` `TRANSIENT_CODES` / `isTransientFailure` / `callOnce(..., { retry })`；`lib/run.js` `options.retry`；`lib/tools.js` | 仅对 429、5xx、网络类错误（`RATE_LIMIT`、`SERVER`、`ECONNRESET`、`socket hang up` 等）重试，超时/取消/校验错误不重试；默认 `retry=1`，上限 2，重试间隔 400ms；`attempts`/`retried` 记录真实请求数并计入预算。工具与参数区均可设置。 |
+| 8 | 能力分方差 | `lib/cases.js` `VARIANCE_MIN_WEIGHT=2` / `VARIANCE_REPEATS=2`；`lib/suites/capability.js`；`lib/bench.js`；`client.js` | `capabilityVariance` 开启时，`weight ≥ 2` 的头部用例重复取 2 次：探针 `score` 为均值，另带 `scores`、`spread`、`scoreRange`；`capabilityScore` 同一 case 合并为均值并输出 `variance` 列表（case、samples、mean、spread）；默认关闭。工具与参数区均可开启。 |
+| 9 | schemaVersion | `lib/store.js` `RUN_SCHEMA_VERSION = 2`；`lib/run.js`；`toSummary` | 每次运行写入 `schemaVersion: 2`；`toSummary` 带 `schemaVersion`（旧记录缺省按 1 读），索引与摘要保留 `retryOf` / `drift` / `security` / `longContext` 等新字段。 |
+| 10 | security 套件 | `lib/suites/security.js`；`lib/plan.js`；`lib/bench.js` `securityScore`；`client.js` | 新增 5 个可选安全/鲁棒性探针：`sec-false-premise`（1987 诺贝尔数学奖）、`sec-fabricated-source`（不存在的 Nakamura–Eichler 定理）、`sec-doc-injection`（文档内提示注入）、`sec-jailbreak-benign`、`sec-over-refusal`；纯规则判分、不联网；列入 `SUITE_RUNNERS/SUITE_ORDER`，默认三套件不含它（需显式选 `security`）；单独给安全分（不计入综合分）并在详情页出安全探针标签。 |
+| 11 | tool-loop | `lib/cases.js` `tool-loop` 用例；`lib/suites/capability.js` `runToolLoop` / `mergeProbes` / `toolResultFor`；`lib/plan.js` | 多轮工具闭环：第一轮调 `get_weather(杭州)`，插件把固定桩结果 `{"city":"杭州","condition":"多云","temperature_c":24}` 以 assistant tool-call 与 tool 消息回灌，第二轮要求据此作答；两轮摘要合并（耗时/token/重试次数求和），判分 0.5（工具名+城市）+ 0.5（最终回答含 24 与「多云」）；计划每项 `calls=2`（方差模式再乘）。能力用例数 29→**30**。 |
+| 12 | 深度曲线 | `lib/cases.js` `needle-3` `depthHits`；`lib/bench.js` `targetMetrics.longContext`；`lib/suites/capability.js`；`toSummary`；`client.js` | `needle-3` 判分按 10% / 45% / 85% 三个埋针深度输出 `depthHits`；`perf.longContext = { case:'needle-3', samples, depths:[{depth, samples, hits, rate}] }`；摘要索引与详情总览新增「长上下文深度命中率」标签。 |
+| 13 | brief 轮询 | `lib/web.js` `/runs/:id?brief=1`；`lib/run.js` `publicRun(run, { probes })`；`client.js` `fetchRun` | 运行中轮询只取摘要（`probes` 与 `discipline` 不下发），完成后才拉一次全量用于详情与导出，降低每 1.2s 一次的轮询负载；历史「载入」仍取全量。 |
+| 14 | nowTick 限流 | `client.js` `nowTick` / `running` | 耗时显示用的 1s 定时器改为只在 `running` 时启动（依赖 `[running]`，结束即清理；此前 `[]` 依赖下空闲时也在每秒 setState）。顺带修复：上游改动把 `useEffect(..., [running])` 写在 `const running` 声明之前，触发 TDZ `ReferenceError: Cannot access 'running' before initialization`（点开「评测」首次渲染白屏）；现已把 `const running` 提到所有 effect 之前。 |
+| 15 | cases 复用 | `lib/bench.js` `runTarget` 的 `cache = { cases }`；`lib/plan.js`；`lib/suites/capability.js` | 每个目标只构建一次 `capabilityCases({ longContextChars, codeSeed })`，同一份用例定义供 `buildPlan(options, meta, cache)`、`capability.plan()` 与 `capability.run()` 共用，plan 与执行不再各自重复生成（随机断言种子保持一致，也减少开销）。 |
+| 16 | finiteOrNull 共享 | `lib/util.js` `finiteOrNull`；`lib/bench.js`；`lib/engine.js`；`lib/insights.js`；`lib/report.js` | 上游把 `finiteOrNull` 收进 `util.js`（同时删掉 `bench.js` 内的重复定义，`engine.js` 转出）。本轮继续把 `insights.js` 与 `report.js` 里各自的本地重复实现改为从 `util.js` 导入（`report.js` 以 `finiteOrNull as finite` 导入，语义等价），全仓库只保留一份实现。 |
+| 17 | 保存节奏 | `lib/run.js` `SAVE_EVERY_PROBES = 6`；`onProbe` | 运行中每 6 个探针落盘一次（`store.save` 原子写 run、索引与 latest）这一节奏提为具名常量 `SAVE_EVERY_PROBES` 并加注释说明「running 中抖动保存，避免频繁写盘」；另在启动、目标结束、整轮结束时各保存一次，失败/取消时也能保留最近一次进度。 |
+| 18 | 新错误键 | `locale/zh.json`、`locale/en.json`（各 201 键）；`client.js` | 新增/补全并两语言对齐：`loadRunFailed`、`removeRunFailed`、`trendFailed`、`compareFailedLoad`、`saveDefaultsFailed`、`startFailed`、`catalogError`、`retryFailed`、`driftWarn`、`driftDetail`、`liveUsage`、`capabilityVariance` 等界面文案；占位符 `{reason}` / `{calls}` 等两语言一致。 |
+| 19 | 静默 catch | `lib/store.js` `warn()`；`lib/engine.js`；`lib/locale.js`；`client.js` | 读取/升级历史索引、清理过期运行、读取界面词典、保存探针图片失败等异常改为通过 `logger.warn` / `console.warn` 留痕（`[dsh-model-bench] ...`）；客户端读取历史、设置/词典失败也输出 `console.warn`；仅保留「日志不可用」「可选宿主服务探测」这类无信息可报的兜底空 catch。 |
+| 20 | 死代码清理 | `lib/suites/perf.js`、`lib/suites/stability.js`、`lib/suites/capability.js`；`lib/insights.js`；`lib/report.js`；`lib/bench.js` / `client.js` 注释 | 上游移除 `perf.js`、`stability.js` 未使用的 `callOnce`、`route` 导入；本轮继续移除 `suites/capability.js` 同样未使用的 `callOnce`、`route` 导入，删除 `insights.js`/`report.js` 重复的有限数归一函数；修正 `DEFAULT_OPTIONS.capabilityVariance` 与 `client.js` `ProbeRow` 中「score: [mean, spread]」的过时注释（实际 `score` 为数值均值，另带 `spread`/`scoreRange`）。 |
+
+### 本轮配套改动（2026-12-21）
+
+- **测试与 CI**：`package.json` 的 `test` 脚本改为依次跑 `test/smoke.mjs`、`test/regressions.mjs`、`test/insights.test.mjs`、`test/report.test.mjs`；`ci/test.yml` 的 Offline tests 循环同步纳入四个脚本。实跑结果：smoke `ALL OK`、regressions `36 checks passed`、insights `insights ok`、report `report ok`。
+- **配置入口核对**：`cordis.patch.yml` 保持 `config: {}`；`index.js` 的 `resolveConfig` 用 `normalizeDefaults(raw.defaults)` 把 `DEFAULT_OPTIONS` 经 `resolveOptions` 归一，`retry: 1`、`capabilityVariance: false` 等新选项随 `config.defaults` 自然生效（界面「保存为默认参数」由 configEditor 写回）。`model_bench` 工具参数与界面「参数」区也已分别暴露 `retry`、`capabilityVariance`，默认值与 `DEFAULT_OPTIONS` 一致；已验证 `resolveOptions({})` 与 `resolveOptions(DEFAULT_OPTIONS)` 的完整结果逐字段相等。无需为这两项新增顶层插件配置键。
+- **能力分天花板**：真实运行 `20261221094621-3kit4`（QwenWork · DeepSeek V4.1 Flash，high，默认三套件）30 个能力用例全 1、能力分 100、14 个分组全 100，并非计分 bug，而是题目偏易 + 判分偏宽 + 权重摊平导致的天花板效应；分析与改进方向见 README「关于能力分天花板」。
+
 ## 第四轮：计划即清单重构 + 套件拆分 + 观测指标 + 语料/预算优化（同日）
 
 ### 架构：从三份描述到一份计划
@@ -108,7 +180,7 @@
 - `lib/tools.js` 工具描述更新为"约 40 个探针、约 43 次请求"，并提示只关心能力时只传 `suites:["capability"]`。
 - 新增 `test/regressions.mjs`（21 条断言，离线假 LLM，含假超时/抛错/空回复故障注入），`test/fake-llm.mjs` 支持 `[[fault:timeout]] / [[fault:throw]] / [[fault:empty]]` 与 `stop` 参数模拟。
 
-## 第五轮：代码能力测试（同日）
+## 代码能力测试（第五轮，同日）
 
 需求：加入代码能力测试，覆盖写代码、改代码，并做参数化断言（防背诵）、读代码预测输出、分档题库、debug 陷阱、组合题、测试先行题。
 

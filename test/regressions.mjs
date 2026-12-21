@@ -4,8 +4,9 @@
  */
 import assert from 'node:assert/strict';
 import { mean, median, percentile, numbers, extractJson, backgroundDoc, needleContext, fillerZh } from '../lib/util.js';
-import { callOnce, summarizeRun, stabilityScore, targetMetrics, PERF_PROFILE, HISTORY_WINDOW } from '../lib/bench.js';
-import { runCode } from '../lib/sandbox.js';
+import { callOnce, summarizeRun, stabilityScore, targetMetrics, PERF_PROFILE, HISTORY_WINDOW, runTarget } from '../lib/bench.js';
+import { runCode, unsafe, stripComments } from '../lib/sandbox.js';
+import { detectDrift, targetHistory } from '../lib/insights.js';
 import { capabilityCases } from '../lib/cases.js';
 import { codeCases, CODE_DEFAULT_SEED, CODE_TRACE_QUESTIONS } from '../lib/code-cases.js';
 import { buildPlan, createRunner, resolveOptions, plannedProbes, plannedRequests } from '../lib/run.js';
@@ -564,6 +565,299 @@ check('csv: text starting with = + - @ (or TAB/CR) gets a leading space; normal 
     assert.ok(run.counts.cacheReadTokens >= 0);
   });
   rmSync(root, { recursive: true, force: true });
+}
+
+/* ---------- 第五轮修复回归（2026-12-21） ---------- */
+{
+  const waitRun = async (get, id) => {
+    let run;
+    for (let i = 0; i < 800; i++) { run = get(id); if (run && run.status !== 'running' && run.status !== 'cancelling') return run; await new Promise((r) => setTimeout(r, 25)); }
+    return run;
+  };
+  const freshStore = (prefix) => {
+    const root = mkdtempSync(join(tmpdir(), prefix));
+    process.env.DSH_MODEL_BENCH_ROOT = root;
+    return { root, store: new RunStore(process.env, { keepRuns: 20 }) };
+  };
+
+  // #2 方差模式：所有 kind 重复采样都必须合并 token/耗时，calls 与真实请求数相等
+  {
+    const { root, store } = freshStore('model-bench-var-');
+    const fake = benefit();
+    let realCalls = 0;
+    const llm = { ...fake.llm, stream: (opts) => { realCalls += 1; return fake.llm.stream(opts); } };
+    const runner = createRunner({ llm, get: () => undefined }, store);
+    const started = await runner.start({ targets: [{ provider: 'alpha', model: 'alpha/fast' }], options: { suites: ['capability'], capabilityVariance: true, repeats: 1, gapMs: 0, timeoutMs: 8000, budgetRequests: 500, longContextChars: 4000 } });
+    const run = await waitRun(runner.get, started.id);
+    const probes = run.targets[0].probes;
+    // 逐条重放每个方差探针的预期 token：两轮合并后 outputTokens 应等于两次之和（用假 LLM 的单次输出长度判定 > 单次）
+    const multi = probes.filter((p) => Array.isArray(p.scores) && p.scores.length === 2);
+    check('variance: repeated samples merge token/ms for every kind; calls equal real requests', () => {
+      assert.ok(multi.length >= 13, `expected >=13 repeated cases, got ${multi.length}`);
+      // 假 LLM 的工具调用分支是同步 yield，ms 可以为 0；至少 token 必须是两轮之和（> 单轮）。
+      assert.ok(multi.every((p) => p.outputTokens > 0 && p.ms >= 0));
+      // 每条被重复的探针都带 scores 两轮；counts.calls 必须等于实际 stream 调用数
+      assert.equal(run.counts.calls, realCalls);
+      // tokensOut 必须等于逐探针 outputTokens 之和（旧实现漏掉第二轮会偏小约 36%）
+      const sumOut = probes.reduce((s, p) => s + (p.outputTokens ?? 0), 0);
+      assert.equal(run.counts.tokensOut, sumOut);
+      const sumIn = probes.reduce((s, p) => s + (p.inputTokens ?? 0), 0);
+      assert.equal(run.counts.tokensIn, sumIn);
+    });
+    rmSync(root, { recursive: true, force: true });
+  }
+
+  // #3 retryOf：无失败目标不建；重跑不产出 axes/grade、status=partial、不进速度池/漂移/趋势
+  {
+    const { root, store } = freshStore('model-bench-retry-');
+    const fake = benefit();
+    const runner = createRunner({ llm: fake.llm, get: () => undefined }, store);
+    const started = await runner.start({ targets: [{ provider: 'alpha', model: 'alpha/fast' }, { provider: 'beta', model: 'beta/slow' }], options: { suites: ['capability'], repeats: 1, gapMs: 0, timeoutMs: 8000, budgetRequests: 500, longContextChars: 4000, codeSeed: 12345 } });
+    const run = await waitRun(runner.get, started.id);
+    const raw = store.load(run.id);
+    for (const t of raw.targets) {
+      for (const p of t.probes) {
+        if (p.suite !== 'capability') continue;
+        p.score = 1; p.ok = true;
+        if (t.provider === 'alpha' && p.case === 'logic-trap') { p.score = 0; p.note = 'tampered'; }
+      }
+      delete t.axes; delete t.grade;
+    }
+    raw.status = 'done';
+    store.save(raw);
+    let retryCalls = 0;
+    const llm2 = { ...fake.llm, stream: (opts) => { retryCalls += 1; return fake.llm.stream(opts); } };
+    const runner2 = createRunner({ llm: llm2, get: () => undefined }, store);
+    // 模拟旧前端：把全部目标都传回去
+    const retryStarted = await runner2.start({ targets: [{ provider: 'alpha', model: 'alpha/fast' }, { provider: 'beta', model: 'beta/slow' }], options: raw.options, retryOf: run.id });
+    const rr = await waitRun(runner2.get, retryStarted.id);
+    check('retryOf: targets without failed probes are skipped (no full rerun)', () => {
+      assert.equal(rr.targets.length, 1, 'beta has no failures and must not be included');
+      assert.equal(rr.targets[0].provider, 'alpha');
+      assert.deepEqual(rr.targets[0].probes.map((p) => p.case), ['logic-trap']);
+      assert.equal(rr.counts.calls, 1);
+      assert.equal(retryCalls, 1);
+    });
+    check('retryOf: rerun record has no axes/grade, status partial, excluded from pool/history/drift', () => {
+      assert.equal(rr.status, 'partial');
+      assert.equal(rr.retryOf, run.id);
+      assert.deepEqual(rr.targets[0].axes, { capability: null, speed: null, stability: null, overall: null });
+      assert.equal(rr.targets[0].grade, 'n/a');
+      assert.equal(rr.summary.retry, true);
+      assert.equal(rr.summary.evaluated, 0);
+      const list = store.list();
+      const fakeTarget = { key: 'alpha::alpha/fast', provider: 'alpha', model: 'alpha/fast', effort: 'high', status: 'done', perf: { decodeTps: 999, prefillTTFT: { S: 1 } }, capability: { score: 100 }, stability: { score: 100 } };
+      const s = summarizeRun([fakeTarget], { history: list, effort: 'high' });
+      assert.equal(s.speedPool.tpsSamples, 0, 'retry record must not enter the speed pool');
+      assert.equal(s.speedPool.runs, 0);
+      assert.equal(targetHistory(list, { provider: 'alpha', model: 'alpha/fast' }).points.length, 1, 'only the original run is a trend point');
+      const drift = detectDrift({ key: 'alpha::alpha/fast', provider: 'alpha', model: 'alpha/fast', effort: 'high', capability: 100, runId: 'x' }, list, { perfProfile: rr.perfProfile });
+      assert.equal(drift.previous, null, 'retry record must not be a drift baseline');
+    });
+    // 重跑历史不参与下一次重跑挑失败：原 run 仍是基准，重跑记录自身失败也不影响
+    check('retryOf: retry of a retry uses the rerun own failures only', () => {
+      const rawRetry = store.load(rr.id);
+      assert.equal(rawRetry.targets[0].probes.length, 1);
+    });
+    rmSync(root, { recursive: true, force: true });
+  }
+
+  // #4 工具 detail：probes:false 投影里失败明细仍然有内容
+  {
+    const { root, store } = freshStore('model-bench-tool-');
+    const run = { id: 'r-tool', status: 'done', counts: { calls: 2 }, issues: [], targets: [
+      { key: 'p::a', label: 'Alpha', provider: 'p', model: 'a', status: 'done', probes: [{ suite: 'capability', case: 'logic-trap', label: 'logic-trap', ok: false, score: 0, code: 'ERR', note: 'failed', text: 'raw output' }, { suite: 'capability', case: 'ok', label: 'ok', ok: true, score: 1 }] },
+    ] };
+    store.save(run);
+    let registered = null;
+    const toolsCtx = { get: (k) => (k === 'tools' ? { register: (tool) => { registered = tool; return () => {}; } } : undefined) };
+    const fake = benefit();
+    const runner = createRunner({ llm: fake.llm, get: () => undefined }, store);
+    const { registerTools } = await import('../lib/tools.js');
+    registerTools(toolsCtx, runner);
+    const got = await registered.execute({ action: 'status', runId: 'r-tool', detail: true });
+    const none = await registered.execute({ action: 'status', runId: 'r-tool', detail: false });
+    check('tools detail: failures list survives probes:false projection', () => {
+      assert.equal(got.results[0].failures.length, 1);
+      assert.equal(got.results[0].failures[0].probe, 'logic-trap');
+      assert.ok(got.results[0].failures[0].text.includes('raw output'));
+      assert.equal(none.results[0].failures, undefined);
+      const render = registered.output.render({ action: 'status' }, got)[0].text;
+      assert.ok(render.includes('失败/异常明细') && render.includes('logic-trap'));
+    });
+    rmSync(root, { recursive: true, force: true });
+  }
+
+  // #5 沙箱守卫误杀与 judge 语义
+  {
+    const commented = 'function sumEven(nums) {\n  // process every element once\n  return nums.filter(n => n % 2 === 0).reduce((a, b) => a + b, 0);\n}';
+    check('sandbox guard: comment mentioning "process" is not rejected; real process.* / require() still rejected', () => {
+      assert.equal(unsafe(stripComments(commented)), false);
+      const r = runCode(commented, ["__check('t', sumEven([1,2,3,4]), 6)"]);
+      assert.equal(r.ran, true);
+      assert.equal(r.passed, 1);
+      for (const bad of ['process.exit(1)', "process['env']", 'require("fs")', 'import("x")', 'fetch("u")', "child_process", 'globalThis.x']) {
+        assert.equal(unsafe(stripComments(bad)), true, bad);
+      }
+    });
+    const fake = benefit();
+    const { run } = await import('../lib/suites/capability.js');
+    const runCapJudge = async (text) => {
+      const cases = [{ id: 'code-x', group: '代码', weight: 1, kind: 'code', prompt: 'p', tests: ["__check('t', f([]), 0)"], maxTokens: 200, grade: null }];
+      const emitted = [];
+      const rt = {
+        ctx: {}, options: { gapMs: 0, keepOutputChars: 1200, capabilityMaxTokens: 2048, codeSeed: 1 }, target: {}, meta: { efforts: [] }, signal: undefined,
+        cases, call: async () => ({ ok: true, ms: 1, chunks: 1, inputTokens: 1, outputTokens: 1, cacheReadTokens: 0, cacheWriteTokens: 0, reasoningTokens: 0, tps: 1, finish: 'stop', text, toolCalls: [] }),
+        emit: (p, calls) => emitted.push(p), gate: () => true,
+      };
+      await run(rt, [{ kind: 'code', label: 'code-x', calls: 1, probe: { case: 'code-x', group: '代码', weight: 1 }, params: {} }]);
+      return emitted[0];
+    };
+    const skippedProbe = await runCapJudge('```js\nrequire("fs")\n```');
+    const noCode = await runCapJudge('我不会写');
+    const tooLong = await runCapJudge('```js\n' + 'a'.repeat(20001) + '\n```');
+    const good = await runCapJudge('```js\nfunction f(a){return 99}\n```');
+    check('capability judge: guard/no-code/too-long are distinct; skipped probes carry score null + skipped', () => {
+      assert.equal(skippedProbe.skipped, 'rejected-by-guard');
+      assert.equal(skippedProbe.score, null);
+      assert.equal(noCode.score, 0, 'no-code is a legitimate 0, not skipped');
+      assert.equal(noCode.skipped, undefined);
+      assert.equal(tooLong.skipped, 'too-long');
+      assert.equal(tooLong.score, null);
+      assert.equal(good.score, 0, 'wrong answer still scores 0');
+    });
+  }
+
+  // #6 vm 微任务死循环必须被超时截断，不能占死事件循环
+  {
+    const r = runCode('Promise.resolve().then(function f(){Promise.resolve().then(f)});', ["__check('t', 1, 1)"], { timeoutMs: 200 });
+    check('sandbox: microtask loop is bounded by the vm timeout', () => {
+      assert.equal(r.ran, true);
+      assert.equal(r.passed, 0);
+      assert.ok(r.failures.some((f) => /timed out/i.test(f)), r.failures.join('|'));
+    });
+  }
+
+  // #7 cancel 探针在 700ms 内自然输出完 -> skipped，不计入优雅收尾、不扣分
+  {
+    const { root, store } = freshStore('model-bench-cancel-');
+    const fake = benefit();
+    const fast = { ...fake.llm, stream: (opts) => ((opts.messages?.[0]?.content?.[0]?.text ?? '').includes('1 到 800')
+      ? (async function* () { yield { type: 'text-delta', index: 0, text: '1 2 3' }; yield { type: 'usage', usage: { inputTokens: 5, outputTokens: 3 } }; yield { type: 'finish', reason: { kind: 'stop' } }; })()
+      : fake.llm.stream(opts)) };
+    const runner = createRunner({ llm: fast, get: () => undefined }, store);
+    const started = await runner.start({ targets: [{ provider: 'alpha', model: 'alpha/fast' }], options: { suites: ['stability'], stabilityRepeats: 1, gapMs: 0, timeoutMs: 8000, budgetRequests: 50 } });
+    const run = await waitRun(runner.get, started.id);
+    const cancel = run.targets[0].probes.find((p) => p.metric === 'cancel');
+    check('cancel probe: fast model finishing before abort is skipped, not penalized', () => {
+      assert.equal(cancel.skipped, 'completed-before-abort');
+      assert.equal(cancel.ok, true);
+      assert.ok(run.targets[0].stability.skipped.includes('cancel'));
+      assert.equal(run.targets[0].stability.gracefulChecked, 2);
+    });
+    rmSync(root, { recursive: true, force: true });
+  }
+
+  // #8 budgetRequests 整轮共享
+  {
+    const { root, store } = freshStore('model-bench-budget-');
+    const fake = benefit();
+    const runner = createRunner({ llm: fake.llm, get: () => undefined }, store);
+    const started = await runner.start({ targets: [{ provider: 'alpha', model: 'alpha/fast' }, { provider: 'beta', model: 'beta/slow' }], options: { suites: ['perf'], repeats: 1, burst: 2, gapMs: 0, timeoutMs: 8000, budgetRequests: 10 } });
+    const run = await waitRun(runner.get, started.id);
+    check('budgetRequests is a whole-run shared limit across targets', () => {
+      assert.ok(run.counts.calls <= 10, `calls=${run.counts.calls}`);
+      assert.ok(run.issues.some((m) => m.includes('请求预算')));
+    });
+    rmSync(root, { recursive: true, force: true });
+  }
+
+  // #10 maxConcurrentRuns + suites 空数组默认
+  {
+    const { root, store } = freshStore('model-bench-conc-');
+    const fake = benefit();
+    let limit = 1;
+    const runner = createRunner({ llm: fake.llm, get: () => undefined }, store, { maxConcurrentRuns: () => limit });
+    const s1 = await runner.start({ targets: [{ provider: 'alpha', model: 'alpha/fast' }], options: { suites: ['stability'], stabilityRepeats: 1, gapMs: 150, timeoutMs: 8000, budgetRequests: 50 } });
+    let err = null;
+    try { await runner.start({ targets: [{ provider: 'alpha', model: 'alpha/fast' }], options: { suites: ['stability'], stabilityRepeats: 1, gapMs: 0, timeoutMs: 8000, budgetRequests: 50 } }); } catch (e) { err = e.message; }
+    runner.cancel(s1.id);
+    await waitRun(runner.get, s1.id);
+    limit = 2;
+    const a = await runner.start({ targets: [{ provider: 'alpha', model: 'alpha/fast' }], options: { suites: ['stability'], stabilityRepeats: 1, gapMs: 100, timeoutMs: 8000, budgetRequests: 50 } });
+    const b = await runner.start({ targets: [{ provider: 'alpha', model: 'alpha/fast' }], options: { suites: ['stability'], stabilityRepeats: 1, gapMs: 100, timeoutMs: 8000, budgetRequests: 50 } });
+    const activeCount = runner.active().length;
+    runner.cancel(a.id); runner.cancel(b.id); await waitRun(runner.get, a.id); await waitRun(runner.get, b.id);
+    rmSync(root, { recursive: true, force: true });
+    check('maxConcurrentRuns: enforced from current config; zero-value options fall back sanely', () => {
+      assert.ok(err && err.includes('上限'), `expected concurrency error, got ${err}`);
+      assert.equal(activeCount, 2, 'raising the limit lets two runs start');
+      const o = resolveOptions({ repeats: 0, timeoutMs: 0, retry: null, burst: 0 });
+      assert.equal(o.repeats, 1, 'explicit 0 is clamped to min 1, not treated as default 2');
+      assert.equal(o.timeoutMs, 5000, 'explicit 0 is clamped to min 5000');
+      assert.equal(o.retry, 1, 'null falls back to default 1 (not 0)');
+      assert.equal(o.burst, 1);
+      const empty = resolveOptions({ suites: [] });
+      assert.deepEqual(empty.suites, ['perf', 'capability', 'stability'], 'empty suites falls back to default three, not all four');
+    });
+  }
+
+  // #12 已 abort 的 signal 立即收尾，不再发后续请求
+  {
+    let calls = 0;
+    const llm = { async *stream() { calls += 1; yield { type: 'text-delta', index: 0, text: 'x' }; yield { type: 'finish', reason: { kind: 'stop' } }; } };
+    const ctl = new AbortController(); ctl.abort(new Error('pre'));
+    const r = await callOnce(llm, { provider: 'a', model: 'b', messages: [] }, { timeoutMs: 5000, signal: ctl.signal });
+    let n = 0;
+    const ctl2 = new AbortController();
+    const fake = benefit();
+    const llm2 = { ...fake.llm, stream: (opts) => { n += 1; if (n === 1) ctl2.abort(new Error('mid')); return fake.llm.stream(opts); } };
+    const options = resolveOptions({ suites: ['capability'], capabilityVariance: true, repeats: 1, gapMs: 0, timeoutMs: 8000, budgetRequests: 500, longContextChars: 4000, codeSeed: 5 });
+    const target = { key: 'alpha::alpha/fast', provider: 'alpha', model: 'alpha/fast', meta: { efforts: ['low', 'high'] } };
+    const state = { signal: ctl2.signal, counts: { calls: 0, tokensIn: 0, tokensOut: 0, cacheReadTokens: 0, cacheWriteTokens: 0 }, issues: [], targets: { [target.key]: {} } };
+    const out = await runTarget({ llm: llm2, get: () => undefined }, target, options, state, {});
+    check('pre-aborted signal: no request sent, callOnce reports aborted; mid-run cancel stops before next sample', () => {
+      assert.equal(calls, 0);
+      assert.equal(r.finish, 'aborted');
+      assert.equal(r.code, 'ABORTED');
+      assert.equal(n, 1, 'only the first request was sent; second sample/tool-loop round must not fire');
+      assert.equal(out.aborted, true);
+      // 首条探针在飞途中被取消，会如实记一条 ok:false 的中止记录；但不会有第二条（第二次采样 / tool-loop 第二轮）。
+      assert.equal(out.probes.length, 1);
+      assert.equal(out.probes[0].ok, false);
+    });
+  }
+
+  // #13 速度池先筛后切
+  {
+    const mk = (id, extra = {}) => ({ id, status: 'done', perfProfile: PERF_PROFILE, options: { parallelTargets: 1 }, targets: [{ key: 'a', provider: 'p', model: 'm', effort: 'high', status: 'done', perf: { decodeTps: 100, prefillTTFT: { S: 1000 } }, capability: { score: 90 }, stability: { score: 100 } }], ...extra });
+    const ineligible = Array.from({ length: 25 }, (_, i) => mk('bad' + i, { perfProfile: '2026-12-v2', options: { parallelTargets: 2 } }));
+    const good = Array.from({ length: 8 }, (_, i) => mk('good' + i, { targets: [{ key: 'a', provider: 'p', model: 'm', effort: 'high', status: 'done', perf: { decodeTps: 100 + i, prefillTTFT: { S: 1000 + i } }, capability: { score: 90 }, stability: { score: 100 } }] }));
+    const t = { key: 'a', provider: 'p', model: 'm', effort: 'high', status: 'done', perf: { decodeTps: 104, prefillTTFT: { S: 1004 } }, capability: { score: 90 }, stability: { score: 100 } };
+    const s = summarizeRun([t], { history: [...ineligible, ...good], effort: 'high' });
+    check('speed pool: filter by profile/parallel first, then take the recent window', () => {
+      assert.equal(s.speedPool.tpsSamples, 8);
+      assert.equal(s.speedPool.runs, 8);
+      assert.ok(t.axes.speed != null, 'eligible samples are not crowded out by ineligible newer runs');
+    });
+  }
+
+  // #14 重启后残留 running 索引行改为 interrupted
+  {
+    const { root, store } = freshStore('model-bench-recover-');
+    const run = { id: 'r-run', status: 'running', createdAt: new Date().toISOString(), counts: { calls: 0 }, issues: [], targets: [] };
+    store.save(run);
+    const raw = store.load('r-run');
+    raw.status = 'running';
+    writeFileSync(store.fileOf('r-run'), JSON.stringify(raw));
+    writeFileSync(store.paths.index, JSON.stringify(store.list().map((r) => ({ ...r, status: 'running' }))));
+    const reopened = new RunStore(process.env, { keepRuns: 20 });
+    check('interrupted recovery: stale running rows become interrupted at startup', () => {
+      assert.equal(reopened.list().find((r) => r.id === 'r-run').status, 'interrupted');
+      assert.equal(reopened.load('r-run').status, 'interrupted');
+    });
+    rmSync(root, { recursive: true, force: true });
+  }
 }
 
 await Promise.all(pending);

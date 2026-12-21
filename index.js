@@ -7,7 +7,6 @@
  */
 import { RunStore, benchPaths, toCsv } from './lib/store.js';
 import { buildPlan, createRunner, resolveOptions } from './lib/run.js';
-import { ALL_SUITES } from './lib/plan.js';
 import { registerWeb } from './lib/web.js';
 import { registerTools } from './lib/tools.js';
 import { DEFAULT_OPTIONS } from './lib/bench.js';
@@ -20,13 +19,9 @@ export const PLUGIN_ID = 'dsh-model-bench';
 export const name = PLUGIN_ID;
 export const inject = ['llm'];
 
-// 可配置的全部套件（含默认关闭的 security）：normalizeDefaults 校验 suites 时不能把 security 过滤掉。
-const KNOWN_SUITES = ALL_SUITES;
-
 function resolveConfig(raw = {}) {
   return {
     keepRuns: clampInt(raw.keepRuns, 1, 500, 40),
-    autoOpenSidebar: raw.autoOpenSidebar !== false,
     defaults: normalizeDefaults(raw.defaults),
     maxConcurrentRuns: clampInt(raw.maxConcurrentRuns, 1, 4, 1),
   };
@@ -34,7 +29,9 @@ function resolveConfig(raw = {}) {
 
 function normalizeDefaults(raw = {}) {
   const merged = { ...DEFAULT_OPTIONS, ...raw };
-  if (!Array.isArray(merged.suites) || !merged.suites.length) merged.suites = [...KNOWN_SUITES];
+  // 缺省或空数组都回落到 DEFAULT_OPTIONS.suites（perf/capability/stability），
+  // 不能回落到“全部套件”：security 是默认关闭的可选套件，只有显式选择才会启用。
+  if (!Array.isArray(merged.suites) || !merged.suites.length) merged.suites = [...DEFAULT_OPTIONS.suites];
   return resolveOptions(merged);
 }
 
@@ -61,18 +58,20 @@ export function apply(ctx, config) {
   const logger = ctx.logger ?? console;
   let current = resolveConfig(config);
   const store = new RunStore(process.env, { keepRuns: current.keepRuns, logger });
-  const runner = createRunner(ctx, store);
+  // maxConcurrentRuns 每次启动时读取当前配置（通过 getter），保存配置后即时生效，不会无限并发起 run。
+  const runner = createRunner(ctx, store, { maxConcurrentRuns: () => current.maxConcurrentRuns });
   logger.info?.(`[${name}] 评测数据目录 ${benchPaths(process.env).root}`);
 
   // 页面里的“默认参数”写回本插件行的 config，用户的 patch 层能长期保留。
   async function readSettings() {
     const editor = hostService(ctx, 'configEditor');
     const entry = findEntry(editor, PACKAGE_NAME, PLUGIN_ID);
-    const raw = entry?.options?.config ?? {};
-    current = resolveConfig(raw);
+    // 只有真的读到配置条目时才重算 current；configEditor 不可用或找不到条目时保留启动/上次保存的配置，
+    // 否则一次读设置就会把 apply(ctx, config) 传入的 keepRuns / maxConcurrentRuns / defaults 冲回默认值。
+    if (entry) current = resolveConfig(entry.options?.config ?? {});
     const locale = uiDictionaries();
     return {
-      defaults: current.defaults, keepRuns: current.keepRuns, autoOpenSidebar: current.autoOpenSidebar,
+      defaults: current.defaults, keepRuns: current.keepRuns, maxConcurrentRuns: current.maxConcurrentRuns,
       paths: benchPaths(process.env),
       // 界面词典来自包内 locale/*.json 的 ui 字段（唯一来源）；客户端不再内联整份字典。
       locale: { zh: locale.zh ?? {}, en: locale.en ?? {} },
