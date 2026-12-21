@@ -237,7 +237,7 @@ check('task rankings over fixed run fixtures are deterministic (write-code vs re
 check('summarizeRun computes fit + speedPercentiles with the same history pool (insufficient pool => null speed dims)', () => {
   const hist = Array.from({ length: 8 }, (_, i) => ({
     id: 'h' + i, status: 'done', perfProfile: PERF_PROFILE, options: { parallelTargets: 1 },
-    targets: [{ key: 'p1::m-a', provider: 'p1', model: 'm-a', effort: 'high', perf: { decodeTps: 100 + i * 10, prefillTTFT: { S: 500 - i * 10, L: 1200 - i * 10, ZH: 700 - i * 10 }, itlP50Ms: 30 - i } }],
+    targets: [{ key: 'p1::m-a', provider: 'p1', model: 'm-a', effort: 'high', perf: { decodeTps: 100 + i * 10, prefillTTFT: { S: 500 - i * 10, L: 1200 - i * 10, ZH: 700 - i * 10 }, itlP50Ms: 30 - i, reasoning: { rate: 0.3, reported: true } } }],
   }));
   const t = target();
   const s = summarizeRun([t], { history: hist, effort: 'high' });
@@ -259,7 +259,7 @@ check('summarizeRun computes fit + speedPercentiles with the same history pool (
 });
 check('attachFit backfills legacy runs without fit, is idempotent, and leaves retryOf runs untouched', () => {
   const legacy = { id: 'old-run', status: 'done', perfProfile: PERF_PROFILE, options: { parallelTargets: 1, effort: 'high' }, targets: [target()] };
-  const hist = Array.from({ length: 8 }, (_, i) => ({ id: 'h' + i, status: 'done', perfProfile: PERF_PROFILE, options: { parallelTargets: 1 }, targets: [{ key: 'p1::m-a', provider: 'p1', model: 'm-a', effort: 'high', perf: { decodeTps: 100 + i * 10, prefillTTFT: { S: 500 - i * 10, L: 1200 - i * 10, ZH: 700 - i * 10 }, itlP50Ms: 30 - i } }] }));
+  const hist = Array.from({ length: 8 }, (_, i) => ({ id: 'h' + i, status: 'done', perfProfile: PERF_PROFILE, options: { parallelTargets: 1 }, targets: [{ key: 'p1::m-a', provider: 'p1', model: 'm-a', effort: 'high', perf: { decodeTps: 100 + i * 10, prefillTTFT: { S: 500 - i * 10, L: 1200 - i * 10, ZH: 700 - i * 10 }, itlP50Ms: 30 - i, reasoning: { rate: 0.3, reported: true } } }] }));
   attachFit(legacy, { history: hist, perfProfile: PERF_PROFILE });
   assert.ok(legacy.targets[0].fit && legacy.targets[0].fit.tasks.length === 8);
   assert.equal(legacy.targets[0].speedPercentiles.decodeTps, 31.3);

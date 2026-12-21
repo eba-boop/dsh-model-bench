@@ -2,6 +2,22 @@
 
 针对评审意见做的修复与收紧，原有前后端功能保持不变。当前口径版本：`perfProfile = 2026-12-v3`（v3 起 prefill 新增中文 ZH 档、prefill 与暗号文档同源；v2 历史自动排除出速度池）。
 
+## 第八轮：任务适配中文化 + 饱和题/置信度/公平性优化（2026-12-21）
+
+| 项 | 位置 | 内容 |
+|---|---|---|
+| **任务适配选项显示英文的修复** | `lib/locale.js`、`client.js` | 原因有两点：① `uiDictionaries()` 在宿主进程里做了**进程级缓存**，词典文件新增键后运行中的进程仍下发旧词典，新键全部回退为键名（`fitTask_write-code` 这类英文样式）；② 客户端只在启动时注册 2 个兜底键，`/settings` 到达后再整份替换，若 `locale.register` 抛错（同 ns 重复注册）或 `/settings` 未到达，页面只能显示键名。修复：`uiDictionaries()` 每次重新读盘；`client.js` 构建时把 267 键 zh/en 整份内联为 `FALLBACK_ZH/EN`（与 `locale/*.json` 逐键一致），`registerLocale()` 捕获注册异常并重试，`t()` 在宿主词典返回键名时按 `ctx.locale.getLocale().active` 查内联词典并做 `{param}` 替换（语言未知按 en），设置接口离线也能显示中文。 |
+| 饱和题权重自适应 | `lib/saturation.js`（新）、`lib/cases.js`/`lib/bench.js`/`lib/run.js`/`lib/store.js` | 新增 `CAPABILITY_PROFILE='2026-12-cap-v2'`、阈值（≥8 样本、满分率 ≥90%、方差 ≤0.02 算饱和；≥80% 算近满分）。`capabilityScore` 新增 `caseStats`（逐题逐次采样分数 `scores`），`toSummary` 带 `target.capability.caseStats`、`run.capabilityProfile`、`run.saturation`。run 启动时 `analyzeSaturation(store.list())`：饱和题权重 ×0.5（下限 0.5），释放权重按基础权重比例挪给组合题（`tool-loop`/`tool-loop-revise`/`code-compose-csv`/`needle-3`）与 hard 题（`code-lru`/`code-valid-parens`/`tool-loop-revise`），最后一员吃掉舍入残差保证严格守恒；近满分题进 `autoVariance`（即使方差模式关闭也取 2 次）。`retryOf` 重跑不调整权重。 |
+| 统计置信度 | `lib/confidence.js`（新）、`lib/bench.js`、`lib/report.js`、`client.js` | `wilsonInterval(k,n)`（95% Wilson，`3/4 → 0.75 [0.30, 0.95]`）、`formatWilson`、`meanInterval`（标准误与 95% 区间）。`stabilityScore` 返回 `confidence.{ok,exact,graceful,okText,exactText,gracefulText}`（旧字段全保留）。结果页概览与稳定性标签、Markdown/HTML 报告均显示区间；自动采样题带 `autoSampled` 徽标与每次得分 `scores` 展示。 |
+| 公平性：视觉按模态跳过 | `lib/suites/capability.js`、`index.js`、`client.js` | `plan(options, meta, cache)` 读取 `meta.modalities`：已声明且不含 `image` 时视觉探针 `calls:0`、`probe.skipped='no-vision-modality'`，`run()` 收到 `probe.skipped` 直接 emit `score:null` 的 skipped 探针（0 请求、不计权重）；未声明 `modalities` 或为空时维持尝试发送，不凭猜测跳过。`/plan` 透传 `metas[].modalities`，预估请求数一致。新增 `skipReason_*` 词典与 `skipReasonText` 本地化跳过原因。 |
+| 公平性：速度池 key + 冷启动兜底 | `lib/fit.js`、`lib/bench.js`、`client.js`、`lib/report.js`、`lib/tools.js` | 新增 `speedPoolKey(target, fallbackEffort)` = `档位\|reported=0/1\|declared=0/1[\|default=meta.defaultEffort 或 model-default/none]`；`summarizeRun` 与 `attachFit` 共用该 key 取历史 peers（`reasoning.reported` 不同、是否声明思考档、默认档语义不同的模型不再混池）。历史池不足 8 时，同轮 ≥2 个同 key 目标用**同轮成对比较**兜底：`target.speedSource='pairwise'`、`summary.speedPool.mode='pairwise'/'mixed'`、`pairwiseTargets`；单目标/无对手仍 null；历史充足时 `speedSource='history'`。结果页显示徽标与说明行，报告写「速度来源」。 |
+| 新增 3 个能力用例 | `lib/cases.js`、`lib/code-cases.js`、`lib/suites/capability.js` | `format-conflict`（指令遵循/mid：先要求一输出 JSON，随后作废并要求二只输出一行 `CONFLICT-OK`；按最终要求 1 分、执行作废 JSON 0.25 分）；`tool-loop-revise`（工具调用/hard：首轮 `get_weather(杭州)`→作答→追问查上海→再调 `get_weather(上海)`→比较两地，4 次请求、四段各 0.25，`runToolLoopRevise` 扩展多轮实现）；`code-boundary-tags`（代码/mid：`normalizeTags(input)` 非数组/非字符串/空白/大小写/重复/Unicode 边界，10 组断言参数化）。能力用例 30 → **33**，计划 33 探针 / 37 请求；默认三套件 52 探针 / 59 请求（未声明思考档 51/58，纯文本再 −1 请求）。 |
+| 测试 | `test/round8.test.mjs`（新，15 条）、`test/regressions.mjs`、`test/fit.test.mjs`、`test/fake-llm.mjs`、`package.json`、`ci/test.yml`、`.github/workflows/test.yml` | regressions 计划断言更新为 33 探针/37 请求（总 52 探针/59 请求；无 meta 51），fit 测试历史夹具补 `reasoning.reported`；fake LLM 支持 `CONFLICT-OK`、上海天气追问与 `normalizeTags`；新增 round8 15 条：Wilson/meanInterval 数值、`stability.confidence`、饱和题阈值/排除旧口径/自动采样/权重守恒、capability `caseStats`、自动采样与视觉跳过后的计划与请求数、执行器 scores/spread 与 0 请求视觉、冷启动成对比较与历史池优先、速度池 key 隔离、3 道新题判分、端到端饱和统计→权重→摘要→下一轮累计、客户端词典内联与 `t()` 兜底。`package.json` test、CI 循环加入 `test/round8.test.mjs`。 |
+| 文档 | `README.md`、`lib/tools.js` | README 新增「饱和题、统计置信度与公平性修正（第八轮）」小节，更新能力用例数 33/探针数 52·59/代码 11 题/locale 267 键/测试六个/CI 循环；`tools.js` DESCRIPTION 数字与 `autoSampled` 说明同步。 |
+
+**验证**：`smoke` ALL OK、`regressions` **50** 条、`insights` ok、`report` ok、`fit` **15** 条、`round8` **15** 条全过；全部 JS `node --check` 0 失败；zh/en 均 **267** 键且键集一致、所有 `t('…')` 静态键都能在两侧词典找到。
+
+> 注意：运行中的 DSH Desktop 进程（18:40 启动）仍持有旧版模块与旧词典，需重启桌面或让宿主重新组合后新 `client.js`/词典才会在 GUI 生效；`lib/locale.js` 已去掉进程级缓存，宿主侧重载即可读到新词典。
 ## 第七轮：任务适配推荐 + 任务类型对比排名（2026-12-21）
 
 在现有评测结果之上新增两块展示，**不新增任何模型请求 / 不新增 HTTP 接口 / 不引入新依赖**，只对已有 run 数据做确定性重组与计算（推荐逻辑不调用 LLM）。

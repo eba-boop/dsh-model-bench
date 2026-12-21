@@ -104,12 +104,13 @@ export function apply(ctx, config) {
     compare: (run, keyA, keyB) => compareTargets(run, keyA, keyB),
     // GET /settings 里顺带下发界面词典，客户端启动时注册到宿主 locale。
     locale: () => uiDictionaries(),
-    // 与真实执行同一份计划：buildPlan 是唯一清单，这里只做汇总。metas 为每个已选目标的声明（efforts）；
-    // 缺省（未知）时按无档位声明计（不含条件档位校验探针），与实际执行一致。
+    // 与真实执行同一份计划：buildPlan 是唯一清单，这里只做汇总。metas 为每个已选目标的声明（efforts + modalities）；
+    // 缺省（未知）时按无档位声明计（不含条件档位校验探针），与实际执行一致；声明为纯文本（modalities 不含 image）时
+    // 视觉探针 calls=0（计划里保留一条 skipped 探针，与实际执行一致，但不占请求数）。
     planned(body = {}) {
       const options = resolveOptions({ ...current.defaults, ...(body.options ?? {}) });
       const metas = Array.isArray(body.metas) && body.metas.length
-        ? body.metas.slice(0, 50).map((m) => (m && Array.isArray(m.efforts) ? { efforts: m.efforts } : null))
+        ? body.metas.slice(0, 50).map((m) => (m && typeof m === 'object' ? { efforts: Array.isArray(m.efforts) ? m.efforts : [], ...(Array.isArray(m.modalities) ? { modalities: m.modalities } : {}) } : null))
         : null;
       const count = metas ?? Array.from({ length: Math.max(1, Math.min(50, Math.round(Number(body.targets) || 1))) }, () => null);
       let totalProbes = 0, totalRequests = 0;

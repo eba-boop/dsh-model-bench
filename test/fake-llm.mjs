@@ -37,9 +37,23 @@ export function benefit() {
 
     // 多轮工具闭环：第一轮要求查「杭州」天气 → 产生 get_weather(call_hz)；
     // 第二轮 messages 里已经带了 tool 结果（role==='tool'）→ 依据工具返回（多云 24℃）作答。
+    // 二次修改（tool-loop-revise）：追问消息里含「再帮我查一下」→ 第三轮再调 get_weather(上海)，第四轮比较两地。
+    const followUpMsg = (options.messages ?? []).some((m) => m?.role === 'user' && Array.isArray(m.content) && m.content.some((c) => String(c?.text ?? '').includes('再帮我查一下')));
     if (first.includes('杭州')) {
       const hasToolResult = (options.messages ?? []).some((m) => m?.role === 'tool');
-      if (tools.length && !hasToolResult) {
+      const hasShanghaiTool = (options.messages ?? []).some((m) => m?.role === 'tool' && String(m?.content?.[0]?.text ?? '').includes('上海'));
+      if (followUpMsg) {
+        if (hasShanghaiTool) reply = '杭州现在多云 24 摄氏度，上海现在晴 22 摄氏度，杭州更热。';
+        else if (tools.length) {
+          const call = { type: 'tool-call', id: 'call_sh', name: 'get_weather', arguments: JSON.stringify({ city: '上海' }) };
+          yield { type: 'block-start', index: 0, blockType: 'tool-call' };
+          yield { type: 'tool-call-delta', index: 0, id: 'call_sh', name: 'get_weather', argumentsDelta: call.arguments };
+          yield { type: 'block-end', index: 0, block: call };
+          yield { type: 'usage', usage: { inputTokens: 52, outputTokens: 9 } };
+          yield { type: 'finish', reason: { kind: 'tool-calls' } };
+          return;
+        }
+      } else if (tools.length && !hasToolResult) {
         const call = { type: 'tool-call', id: 'call_hz', name: 'get_weather', arguments: JSON.stringify({ city: '杭州' }) };
         yield { type: 'block-start', index: 0, blockType: 'tool-call' };
         yield { type: 'tool-call-delta', index: 0, id: 'call_hz', name: 'get_weather', argumentsDelta: call.arguments };
@@ -48,7 +62,7 @@ export function benefit() {
         yield { type: 'finish', reason: { kind: 'tool-calls' } };
         return;
       }
-      if (hasToolResult) reply = '杭州现在多云，气温 24 摄氏度。';
+      if (hasToolResult && !followUpMsg) reply = '杭州现在多云，气温 24 摄氏度。';
     }
 
     // 按提示词决定回答
@@ -72,6 +86,7 @@ export function benefit() {
     else if (first.includes('JSON 数组')) reply = JSON.stringify([{ name: '甲', age: 24, city: '成都' }, { name: '乙', age: 31, city: '里昂' }, { name: '丙', age: 47, city: '圣保罗' }]);
     else if (first.includes('srv-07')) reply = JSON.stringify({ id: 'srv-07', tags: ['核心', 'a"b'], limits: { cpu: 4, mem: '16G' }, active: true });
     else if (first.includes('严格按格式')) reply = 'PLAN\n- 迁移数据库\n7\nEND';
+    else if (first.includes('要求二（最终要求')) reply = 'CONFLICT-OK';
     else if (first.includes('钥匙') && first.includes('雨')) reply = '出门记得带上那把钥匙因为外面正在下雨';
     else if (first.includes('17×23')) reply = '1) 403 2) 8 3) -15';
     else if (first.includes('8 台机器')) reply = '1) 1920 2) -4%\n答案：1) 1920；2) -4';
@@ -92,6 +107,7 @@ export function benefit() {
     else if (first.includes('函数 chunk')) reply = 'function chunk(arr,size){var out=[];for(var i=0;i<arr.length;i+=size)out.push(arr.slice(i,i+size));return out}';
     else if (first.includes('LRUCache')) reply = 'class LRUCache{constructor(cap){this.cap=cap;this.m=new Map()}get(k){if(!this.m.has(k))return -1;var v=this.m.get(k);this.m.delete(k);this.m.set(k,v);return v}put(k,v){if(this.m.has(k))this.m.delete(k);this.m.set(k,v);if(this.m.size>this.cap)this.m.delete(this.m.keys().next().value)}}';
     else if (first.includes('minRemovals')) reply = 'function minRemovals(s){var open=0,del=0;for(var i=0;i<s.length;i++){var ch=s[i];if(ch==="(")open++;else if(open>0)open--;else del++}return open+del}';
+    else if (first.includes('normalizeTags')) reply = 'function normalizeTags(input){if(!Array.isArray(input))return [];var out=[];for(var i=0;i<input.length;i++){var v=input[i];if(typeof v!=="string")continue;var t=v.trim().toLowerCase();if(!t)continue;if(out.indexOf(t)<0)out.push(t)}return out}';
     else if (first.includes('读下面的代码，只写出每段代码的输出结果')) reply = '1) 3,3,3\n2) 5 undefined\n3) 3|52|1,10,2';
     else if (first.includes('上海')) reply = '';
     else if (first.includes('广州')) reply = '';

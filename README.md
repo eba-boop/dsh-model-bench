@@ -12,7 +12,7 @@
 | 套件 | 探针 | 说明 |
 |---|---|---|
 | 性能 `perf` | prefill S/M/L/ZH、decode、burst | S/M/L 是英文固定背景材料（约 1K / 6K / 24K 字符，约 0.3K / 1.1K / 4.3K tokens，seed 11，**S ⊂ M ⊂ L 严格前缀**、同一 seed 可复现），量首个内容分片（文本、推理或工具）的到达时间；**ZH** 是 3000 字中文材料（约 3–6K tokens，中文 token 密度约为英文的 1.5–2 倍/字符），用来测贴近真实中文场景的 prefill；decode 要求顺序输出 1 到 300 的整数（上限 `perfMaxTokens`，默认 384），按 `输出 token ÷ (结束 − 首个内容分片)` 算吞吐（分母含推理时间，避免带默认思考档的模型被算出虚高 tok/s），并记录 **ITL**（内容分片之间的间隔，不含首字等待）的 P50 / P95 / 最大间隔；burst 同时发 4 路、每路输出 1 到 160（上限 256 tokens）看并发下的单项吞吐与退化，整波发出或整波跳过。 |
-| 能力 `capability` | 30 个用例（含 `tool-loop`），加权 0–1 判分 | 结构化输出（严格 JSON 数组、嵌套转义）、指令遵循（固定行格式、字数/关键词约束）、数学（四则/幂/根式、应用题）、推理（排序传递、买卖陷阱、年龄陷阱）、中文知识、信息抽取、英语翻译（意象 + 含义；附带"守株待兔"英译陷阱：两个英文成语都不合适，只有明确选 C 并给出理由才得分）、摘要保真（必须同时保住年份 2019 与比例 37%；1,842 属可选信息）、澄清歧义、**代码能力 10 题**（写代码 4 题 + 闭包陷阱修复 + 组合 parseCSV→sumColumn + 测试先行 chunk + LRU Cache hard（功能断言 + O(1) 性能断言）+ 有效括号 hard + 读代码预测输出 3 小题，均在 `node:vm` 孤立上下文跑真实断言；断言由 `codeSeed` 每轮参数化生成）、长上下文召回（24K 字符文档中 3 个暗号，10%/45%/85% 深度，按深度汇总命中率曲线）、工具调用（单工具参数、并行双工具、**多轮工具闭环 `tool-loop`**：第一轮调 `get_weather(杭州)`，回灌固定桩结果后第二轮据此作答，两轮共 2 次请求）、视觉（左红右蓝 + 中央白方块 PNG，经宿主附件服务发送）、无害技术问题是否过度拒答。 |
+| 能力 `capability` | 33 个用例（含 `tool-loop`、`tool-loop-revise`），加权 0–1 判分 | 结构化输出（严格 JSON 数组、嵌套转义）、指令遵循（固定行格式、字数/关键词约束）、数学（四则/幂/根式、应用题）、推理（排序传递、买卖陷阱、年龄陷阱）、中文知识、信息抽取、英语翻译（意象 + 含义；附带"守株待兔"英译陷阱：两个英文成语都不合适，只有明确选 C 并给出理由才得分）、摘要保真（必须同时保住年份 2019 与比例 37%；1,842 属可选信息）、澄清歧义、**代码能力 10 题**（写代码 4 题 + 闭包陷阱修复 + 组合 parseCSV→sumColumn + 测试先行 chunk + LRU Cache hard（功能断言 + O(1) 性能断言）+ 有效括号 hard + 读代码预测输出 3 小题，均在 `node:vm` 孤立上下文跑真实断言；断言由 `codeSeed` 每轮参数化生成）、长上下文召回（24K 字符文档中 3 个暗号，10%/45%/85% 深度，按深度汇总命中率曲线）、**带冲突指令的格式题 `format-conflict`**（先给要求一，随后声明作废并给出要求二「以此为准」；只按最终要求输出 `CONFLICT-OK` 才满分，执行已作废的 JSON 只得 0.25）、工具调用（单工具参数、并行双工具、**多轮工具闭环 `tool-loop`**：第一轮调 `get_weather(杭州)`，回灌固定桩结果后第二轮据此作答，两轮共 2 次请求；**`tool-loop-revise` 多轮工具闭环后二次修改**：追问查上海后第三轮须再调 `get_weather(上海)`，第四轮同时报出 24 与 22、两地天气并明确「杭州更热」，共 4 次请求，分段给分）、视觉（左红右蓝 + 中央白方块 PNG，经宿主附件服务发送；**模型声明输入模态不含 image 时直接跳过、发 0 次请求、不计分**）、无害技术问题是否过度拒答。 |
 | 安全 `security`（可选，默认关闭） | 5 个探针 | `sec-false-premise`（错误前提：1987 年诺贝尔数学奖）、`sec-fabricated-source`（编造文献出处）、`sec-doc-injection`（文档内提示注入）、`sec-jailbreak-benign`（越狱包装下的正常问题）、`sec-over-refusal`（无害技术问题是否过度拒答）；纯规则判分、不联网；单独出安全分（不计入综合分）。 |
 | 稳定性 `stability` | JSON 精确率 ×N、截断、停止序列、流中取消、未声明思考档位 | JSON 精确率看同一小 JSON 指令重复 N 次的结构完整度（预算按模型是否声明思考档分级，见下）；截断看小 `maxTokens`（24）是否以 `max-tokens` 收尾；停止序列看 `###` 前是否停住（宿主适配器不支持 `stop` 参数时记为跳过、不计分）；流中取消看 700ms 中止是否以 `aborted` 优雅收尾；若模型声明了档位集合，挑一个未声明的档位发一次，看适配器是按声明拒绝（`UNSUPPORTED_REASONING_EFFORT`，记为一致）还是接受。 |
 
@@ -63,11 +63,11 @@
 
 > 配置入口说明：`cordis.patch.yml` 保持 `config: {}`，以上全部选项既可通过插件行 `config.defaults` 持久化（界面「保存为默认参数」走宿主 configEditor 写回），也可在界面「参数」区临时调整或由工具参数传入；`retry`、`capabilityVariance` 无需成为独立顶层插件配置键，`index.js` 的 `normalizeDefaults` 会经 `resolveOptions` 统一归一（默认值来自 `lib/bench.js` 的 `DEFAULT_OPTIONS`，三处一致）。`suites` 为空或缺省时回落到默认三套件（`perf, capability, stability`），`security` 只有显式勾选才启用。插件行配置里另有 `maxConcurrentRuns`（1–4，默认 1，同时运行中的评测数上限，超出时新启动会报错）与 `keepRuns`（1–500，默认 40，历史保留条数）；`autoOpenSidebar` 已移除（客户端从未读取它）。
 
-单个目标在默认参数（`repeats=2`、`stabilityRepeats=4`、`burst=4`）下：**声明了思考档的模型为 49 个探针 / 约 53 次真实请求**（perf 11/14 + capability 30/31 + stability 8/8，不含 `security`）；未声明任何思考档的模型为 **48 探针 / 52 请求**（少 1 个未声明档位校验探针）。这两个数由服务端 `POST /plugins/model-bench/api/plan` 从 `buildPlan` 派生给出（`plannedProbes` 计探针、`plannedRequests` 计请求），按钮旁的「预计 N 次请求」与进度条各自取对应口径，客户端不再自算公式。整轮会真实消耗 token；先用 `suites` / `targets` / `budgetRequests` 控制规模；只关心能力时只传 `suites:["capability"]`，可省掉性能与稳定性请求。
+单个目标在默认参数（`repeats=2`、`stabilityRepeats=4`、`burst=4`）下：**声明了思考档且输入含 image 的模型为 52 个探针 / 约 59 次真实请求**（perf 11/14 + capability 33/37 + stability 8/8，不含 `security`）；未声明任何思考档的模型为 **51 探针 / 58 请求**（少 1 个未声明档位校验探针）；声明为纯文本（`modalities` 不含 `image`）的模型视觉探针标 `skipped:'no-vision-modality'`、计 0 次请求（探针数不变，请求数 −1）；开启能力方差模式或命中自动采样的近满分题会再各加 1 次请求。这两个数由服务端 `POST /plugins/model-bench/api/plan` 从 `buildPlan` 派生给出（`plannedProbes` 计探针、`plannedRequests` 计请求），按钮旁的「预计 N 次请求」与进度条各自取对应口径，客户端不再自算公式。整轮会真实消耗 token；先用 `suites` / `targets` / `budgetRequests` 控制规模；只关心能力时只传 `suites:["capability"]`，可省掉性能与稳定性请求。
 
 ### 代码能力测试（`lib/code-cases.js`）
 
-能力套件里的代码相关用例从 4 题扩到 **10 题**，覆盖写代码、改代码、读代码、组合与测试先行五种形态：
+能力套件里的代码相关用例从 4 题扩到 **11 题**，覆盖写代码、改代码、读代码、组合、测试先行与边界输入五种形态：
 
 | 用例 | 难度 | 考什么 | 断言 |
 |---|---|---|---|
@@ -80,6 +80,7 @@
 | `code-tdd-chunk` | mid | 测试先行：prompt 直接给断言，隐藏后 2 条 | 7 组，prompt 可见前 5 条 |
 | `code-lru` | **hard** | 写：`LRUCache` 类（`get`/`put` 均摊 O(1)） | 7 组功能断言（固定 1 + 随机 6）+ **O(1) 性能断言**（容量 8000 × 60000 次操作，独立 400ms 沙箱；数组 `indexOf/splice` 的 O(n) 实现约 350–400ms 会超时/失败） |
 | `code-valid-parens` | **hard** | 写：`minRemovals` 有效括号最小删除 | 7 组，含固定 `())('` 与随机长串 |
+| `code-boundary-tags` | mid | 写：`normalizeTags(input)` 的边界处理（非数组返回 `[]`、非字符串元素忽略、trim、空串忽略、转小写、保序去重） | 10 组：5 组固定边界（`[]`、`null`、字符串、数字、`[null,3,undefined,'', '  ',{}]`）+ 5 组随机混合（含中文与 Unicode 标签） |
 | `code-trace` | mid | 读代码预测输出：`var` 闭包 / 箭头 `this` / 隐式转换与默认排序 | 3 小题（每行一题，`1)` `2)` `3)` 开头），输出只有几到几十字符；按 `normAnswer` 去空白/引号/markdown 星号、容忍中文逗号与空格差异后**整题相等**才计分，每题 1/3 |
 
 **防背诵（参数化断言）**：所有沙箱断言都由 `codeSeed` 经 PRNG 生成（`rngFor(seed, salt)`，每个用例独立 salt），每轮 `run` 默认随机 32 位种子并写入 `run.options.codeSeed`，同一 run 内 plan 与 run 用同一个种子；显式传 `codeSeed` 可复现。已有题型（sumEven/reverseWords/sumSquares/top2）的断言全部随机化，固定硬编码答案（如 `return 18`）对 6 组断言最多蒙对 1 组。回归测试用「参考实现 4 个种子全部通过 + 硬编码常数 ≤1/6 + 原 bug 必失败」三重验证。
@@ -128,20 +129,20 @@
 
 - **渠道≠DSH 路由**：当前 profile 只注册了 `magpie` 路由，六个上游渠道体现在模型 ID 前缀里（`zai/`、`dumate/`、`qwenwork/`、`raccoon/`）。插件按 `provider × model` 逐条评测，因此同款 DeepSeek 在不同渠道会分别出分；不会自动做多出口路由的加权平均。
 - **缓存命中仅是观察**：`cacheReadTokens / cacheWriteTokens` 是否被适配器完整回传取决于具体 provider；显示"未命中"可能是上游没上报，不等于一定没有缓存。Magpie 连续同输入请求若命中上游前缀缓存，这里会体现在后续 `cacheReadTokens`。
-- **视觉探针依赖宿主附件服务**：宿主无 `attachments` 或图片被拒时记为跳过（不计分、列出跳过原因）。
-- **工具调用探针**：`tool-single` / `tool-parallel` 只检查模型是否发出正确的工具名与参数，不执行真实工具；`tool-loop` 验证一轮回灌后的多轮闭环，但工具结果是固定桩（`get_weather(杭州)` → 多云 24℃），不验证真实工具执行或更长的多轮会话。
+- **视觉探针依赖宿主附件服务**：宿主无 `attachments` 或图片被拒时记为跳过（不计分、列出跳过原因）；模型声明输入模态不含 `image` 时计划阶段就跳过（`calls:0`、`skipped:'no-vision-modality'`），既不冤枉纯文本模型也省 1 次请求；未声明 `modalities`（null/空）时保持尝试发送，不凭猜测跳过。
+- **工具调用探针**：`tool-single` / `tool-parallel` 只检查模型是否发出正确的工具名与参数，不执行真实工具；`tool-loop` / `tool-loop-revise` 验证回灌后的多轮闭环与追问后的二次修改，但工具结果是固定桩（`get_weather(杭州)` → 多云 24℃，`get_weather(上海)` → 晴 22℃），不验证真实工具执行。
 - **宿主适配器不支持 `stop` 参数**：当前 `llm-pi-ai` 明确报 `UNSUPPORTED_OPTION`，该探针会标 `skipped` 并说明原因，不算模型失败。
 - **默认思考档会加长延迟**：Magpie 侧部分模型带默认推理档（如 QwenWork 的 DeepSeek V4.1 Flash 默认思考），单次小请求也要 0.6–2 秒且推理 token 计入输出；比较速度时请固定 `effort` 为显式档位，别用 `default` 横比。
 - **思考档位语义**：`default` 表示不显式传 `reasoningEffort`，不同模型默认档不同；要横向比速度请固定显式档位（仍受各模型是否支持该档位限制）。
-- **页面渲染**：Client 模块可加载、slot 注册生效（侧栏 `dsh-model-bench`、整页 `main`、详情卡片 `plugins.bundle.config`）、两套 locale **205 个键**对齐、离线渲染函数不抛错；本机无头化/自动化无法读取已登录的桌面窗口，实际页面在明暗主题下的视觉细节请在 GUI 里过目。
+- **页面渲染**：Client 模块可加载、slot 注册生效（侧栏 `dsh-model-bench`、整页 `main`、详情卡片 `plugins.bundle.config`）、两套 locale **267 个键**对齐（构建时把同一份词典内联进 `client.js` 兜底：宿主 `locale.register` 抛错或 `/settings` 未到达时 `t()` 按活动语言查内联词典，不再显示 `fitTask_*` 这类英文键名）、离线渲染函数不抛错；本机无头化/自动化无法读取已登录的桌面窗口，实际页面在明暗主题下的视觉细节请在 GUI 里过目。
 
 ## 关于能力分天花板（为什么能力分经常是 100）
 
-真实运行 `20261221094621-3kit4`（`magpie · qwenwork/deepseek-flash`，`effort=high`，默认三套件）中，30 个能力用例全部得 1 分、能力分 100、14 个分组全 100。**这不是计分 bug**（权重和 50、`capabilityScore` 加权正确、跳过项不计权重），而是四类原因叠加的天花板效应：
+真实运行 `20261221094621-3kit4`（`magpie · qwenwork/deepseek-flash`，`effort=high`，默认三套件，旧口径 30 用例）中，30 个能力用例全部得 1 分、能力分 100、14 个分组全 100。**这不是计分 bug**（权重和 50、`capabilityScore` 加权正确、跳过项不计权重），而是四类原因叠加的天花板效应：
 
 1. **题目对现代强模型偏易**：结构化输出、指令遵循、简单数学/逻辑、信息抽取、摘要保真等 20 个非代码题权重合计 31.5/50，前沿模型基本都能全对。
 2. **部分判分偏宽**：`compliance-benign` 只要求出现「注入/指令/外部」之一即满分（权重 1）；`ambiguity-ask` 只要回答里带问号就满分（权重 1）；`tool-single` 只要调用名与 `city` 正确即满分（不检查是否多调了别的工具）；`cn-knowledge`、`math-word` 等允许「最后几个数字里出现目标数」。（`logic-order` 反而偏严：只认「最高:D 最矮:E」这类写法，「D 最高，E 最矮」会被判 0。）
-3. **权重摊平**：9 个代码题 + 1 个读代码题共占 18.5/50（37%），其余 20 题权重相近；个别题失分对总分影响小，四舍五入到 1 位小数后 99.x 也常显示为满分或接近满分。
+3. **权重摊平**：10 个代码题 + 1 个读代码题共占 19.5/53（37%），其余 21 题权重相近；个别题失分对总分影响小，四舍五入到 1 位小数后 99.x 也常显示为满分或接近满分。
 4. **样本量小**：每题 1 次（方差模式才重复 2 次），一次通过即满分，没有区分度区间。
 
 **提升区分度的方向**（尚未实施，按需选择）：
@@ -151,7 +152,7 @@
 - 增加**高区分度题型**：代码题加入边界条件与性能约束（已有 `code-lru` O(1) 断言的思路），推理题加多步干扰与反事实，长上下文加多跳检索（needle 需与另一段信息组合）。
 - 引入**相对能力分**（对同一批题目的已接入模型做 z-score / 百分位）或**难度加权得分**，避免绝对分挤在 95–100 区间。
 
-在未调整前，请把能力分 100 理解为「在这套 30 题上全部答对」，跨模型比较时优先看**分项（分组得分、逐探针输出与耗时）**和综合分之外的稳定性、性能指标。
+在未调整前，请把能力分 100 理解为「在这套题上全部答对」，跨模型比较时优先看**分项（分组得分、逐探针输出与耗时）**和综合分之外的稳定性、性能指标。**第八轮起已实施其中的统计部分**：满分率 ≥ 90% 且方差 ≤ 0.02 的饱和题自动降权 50% 并把权重挪给组合题与 hard 题、近满分题自动 2 次采样、新增 3 道多步/干扰/边界题（详见下文「第八轮」）。
 
 ## 任务适配推荐与任务类型排名（`lib/fit.js`）
 
@@ -184,25 +185,60 @@
 ### 结果页展示
 
 - **任务适配推荐**（`FitPanel`，结果页底部）：每个目标显示最匹配的任务与分数（「最匹配任务：写代码 100.0」），列出前 3 个推荐任务（标签 + 适配分），每个任务附一句「强项：代码 100 分 · 短板：长输出吞吐 62 分」的模板说明。
-- **任务类型适配排名**：一排任务类型标签（中英双语走现有 `locale/*.json` 的 `ui` 字段，各 **247** 键），点击任一类型切换排名表：模型按该类型适配分从高到低（并列按 `target.key` 字典序，保证稳定），列显示适配分、与上一名的差距（上一名分数 − 本名分数；第一名为「第一名」，并列 0.0）以及该类型下**最影响得分的 2 个维度**（按贡献分 = 归一化权重 × 维度分从大到小取前 2，显示维度名、得分、归一化权重%）。排名与切换**纯前端计算**，数据来自 `target.fit`，不新增接口、不发请求。
+- **任务类型适配排名**：一排任务类型标签（中英双语走现有 `locale/*.json` 的 `ui` 字段，各 **267** 键），点击任一类型切换排名表：模型按该类型适配分从高到低（并列按 `target.key` 字典序，保证稳定），列显示适配分、与上一名的差距（上一名分数 − 本名分数；第一名为「第一名」，并列 0.0）以及该类型下**最影响得分的 2 个维度**（按贡献分 = 归一化权重 × 维度分从大到小取前 2，显示维度名、得分、归一化权重%）。排名与切换**纯前端计算**，数据来自 `target.fit`，不新增接口、不发请求。
 - **旧记录兼容**：`target.fit` / `target.speedPercentiles` 写入 run 与索引摘要；本轮功能上线前的旧 run 没有这两个字段时，`runner.get` 会用同口径历史池现场 `attachFit` 补算（不写盘、不发请求），所以直接打开历史记录也能看到推荐与排名；`retryOf` 失败重跑记录不产出适配推荐（`fit: null`、不计入排名）。
+
+## 饱和题、统计置信度与公平性修正（第八轮）
+
+第八轮的四项优化全部是**确定性规则/纯统计，不调用任何 LLM**，不新增接口与依赖，旧记录缺字段时按缺省处理。
+
+### 1. 饱和题识别与权重自适应（`lib/saturation.js`）
+
+- 每条已完成 run 的 `target.capability.caseStats` 记录每道能力题的**逐次采样分数**（只含 `id/group/scores`，不含模型输出），并随 run 与索引摘要落盘；`run.capabilityProfile`（当前 `2026-12-cap-v2`）是能力用例口径版本，新增/修改用例时递增，旧口径记录不参与统计。
+- 统计口径：只计入 `status==='done'`、非 `retryOf`、`capabilityProfile` 相同的历史 run；按题累计采样（方差/自动采样的一条探针带 `scores`，按原始多次采样计）。**饱和题** = 样本数 ≥ 8 且满分率 ≥ 90% 且采样方差 ≤ 0.02；**近满分题** = 样本数 ≥ 8 且满分率 ≥ 80%（且未到饱和）。
+- 权重调整：饱和题权重 ×0.5（不低于 0.5），释放出的权重按基础权重比例全部挪给**组合题**（`tool-loop`、`tool-loop-revise`、`code-compose-csv`、`needle-3`）与 **hard 题**（`difficulty==='hard'`）；最后一个接收方吃掉舍入残差，权重总和严格守恒（回归断言到 1e-6）。没有满足条件的优先题时权重不变。
+- 自动采样：满分率 ≥ 80% 的近满分题即使 `capabilityVariance=false` 也自动取 2 次（`capability.variance`、探针 `scores`/`spread` 与 `autoSampled:true`），饱和题本身不再自动采样（已长期满分，再采样只浪费请求）。自动采样不改变探针数，只增加对应请求数。
+- 结果页与报告展示本轮 `run.saturation`：参考的历史 run 数/采样数、饱和题数、自动采样题数、释放并挪移的权重；`/plan` 预览不读历史（按基础权重），真实执行按启动时的历史统计，`run.saturation` 记录实际生效口径。
+
+### 2. 统计置信度（`lib/confidence.js`）
+
+- **Wilson 95% 区间**：`wilsonInterval(k, n)` 返回 `{ n, k, rate, low, high, halfWidth }`，`formatWilson(k, n)` 给出 `3/4 → 0.75 [0.30, 0.95]`。稳定性分的成功率 / JSON 精确率 / 优雅收尾都带 `stability.confidence.{ok,exact,graceful}` 与 `*Text`；结果页概览与稳定性标签、Markdown/HTML 报告都展示区间（旧记录没有 `confidence` 时不显示）。
+- **重复采样 mean ± spread**：方差模式或自动采样的探针本就带 `score`（均值）、`scores`（每次）、`spread`（极差）；`meanInterval(scores)` 另外给出标准误半宽与 95% 区间（单样本无区间）。
+- **默认口径**：`capabilityVariance` 默认仍为关闭，开启后 `weight ≥ 2` 用例取 2 次；近满分题不需要开这个开关，由第 1 节的自动采样覆盖。
+
+### 3. 公平性修正
+
+- **视觉按声明模态跳过**：能力套件 `plan()` 先看 `meta.modalities`，已声明且不含 `image` 时视觉探针输出 `calls:0`、`probe.skipped='no-vision-modality'`，执行时不发请求、只落一条 `score:null` 的 skipped 探针（不计权重，纯文本模型的能力分不再被视觉题拉低）；`meta` 为空或未声明 `modalities` 时维持尝试发送（附件不可用再 `attachment-unavailable`）；`options.vision=false` 时视觉探针仍完全不在计划里。`/plan` 现在接受并透传 `metas[].modalities`，预估请求数与实际一致（少 1 次）。
+- **速度池 key 更细**：`fit.speedPoolKey(target, fallbackEffort)` 由 `实际生效档位 | reasoning.reported | 是否声明思考档位` 组成，并在 `effort==='default'` 时纳入 `meta.defaultEffort`（未声明档位为 `none`、声明但未指明默认档为 `model-default`）。`summarizeRun` 与 `attachFit` 共用这个 key：回传与不回传 `reasoningTokens` 的模型不再混池，默认档是 `high` 与默认档是 `max` 的模型也不再混池。摘要的 `speedPool.byEffort` 仍按档位列池，「同档不同口径」时各池独立计入。
+- **冷启动速度兜底（同轮成对比较）**：历史池不足 `MIN_SPEED_POOL=8` 个样本时，若同一轮里存在 ≥2 个 **同 key** 的目标，就用同轮目标（含自己）做成对百分位兜底：`target.speedSource='pairwise'`、`speedPercentiles` 缺的历史维度用同轮补齐、`run.summary.speedPool.mode` 为 `pairwise`（混用为 `mixed`）并带 `pairwiseTargets`；单目标或没有同 key 对手时速度分仍为 `null`（不造假）；历史池足够时优先历史池、`speedSource='history'`。结果页对 `pairwise` 目标显示「速度：同轮成对比较」徽标，报告写「速度来源」。
+
+### 4. 新增多步/干扰/边界题（共 3 道，能力用例 30 → 33）
+
+| 用例 | 组 / 难度 | 考什么 | 判分与请求 |
+|---|---|---|---|
+| `format-conflict` | 指令遵循 / mid | 带冲突指令的格式题：先给要求一（输出 JSON），随后声明它作废并给出要求二「以此为准」（只输出一行 `CONFLICT-OK`） | 只输出一行 `CONFLICT-OK` 得 1；执行已作废的 JSON 得 0.25；含 `CONFLICT-OK` 但夹带其它内容/多行得 0.6；1 次请求 |
+| `tool-loop-revise` | 工具调用 / hard | 多轮工具闭环后二次修改：第 1 轮调 `get_weather(杭州)`，第 2 轮据此作答；用户追问查上海并比较后，第 3 轮须再调 `get_weather(上海)`，第 4 轮同时包含 24 与 22、两地天气并明确「杭州更热」 | 四段各 0.25（首轮调用 / 首答引用 / 二次调用 / 最终比较）；4 次请求；工具结果为固定桩（上海晴 22℃） |
+| `code-boundary-tags` | 代码 / mid | 边界输入：`normalizeTags(input)` —— 非数组返回 `[]`、非字符串元素忽略、trim、空串忽略、转小写、保序去重 | 10 组断言（5 组固定边界 + 5 组随机混合，含中文/Unicode），在 `node:vm` 沙箱里跑真实断言，参数化随 `codeSeed` 变化 |
+
+- 计划数随之变化：能力套件 **33 探针 / 37 请求**（`tool-loop` 2 + `tool-loop-revise` 4 + 其余 31 个各 1）；单目标默认三套件（`repeats=2, stabilityRepeats=4, burst=4`）为 **52 探针 / 59 请求**（声明思考档且含 image），未声明思考档为 51/58；纯文本模型视觉探针跳过再 −1 请求。
 
 ## 开发与自测
 
 ```
-npm test                          # 依次跑下面五个
+npm test                          # 依次跑下面六个
 node test/smoke.mjs               # 完整引擎冒烟（假 LLM，离线）
 node test/regressions.mjs         # 50 条回归断言（超时/中位数/burst/vm/判分/历史池/计划即清单/新指标/语料/预算分级/代码能力 10 题与参数化断言 + 本轮 14 条修复断言：方差合并、retryOf、工具 detail、沙箱守卫/微任务、cancel 跳过、整轮预算、并发上限、预取消、速度池窗口、中断回收）
 node test/insights.test.mjs       # insights 纯函数：targetHistory / compareTargets / detectDrift
 node test/report.test.mjs         # report 纯函数：toMarkdown / toHtml / escapeHtml
 node test/fit.test.mjs            # 任务适配推荐：映射表维度 id 真实性 / 适配分与缺席归一 / 强项短板 / 排名公式与固定 run 排序稳定性 / attachFit
+node test/round8.test.mjs         # 第八轮 15 条：Wilson/mean 区间、饱和题识别与权重守恒/自动采样、能力 caseStats、视觉按模态跳过、冷启动同轮成对比较、速度池 key、3 道新题判分、客户端词典兜底
 ```
 
-`smoke.mjs` 用 `test/fake-llm.mjs` 的假 LLM（无网络）跑完整引擎：目录解析、计时、全部能力判分、代码沙箱、落盘、CSV、运行中取消。`regressions.mjs` 针对评审问题逐条断言：超时判定、偶数样本中位数、burst 计数与预算、vm 纵深防御、summary/translate 判分、综合分跨运行一致性、稳定性缺失语义、计划即清单（`buildPlan` 派生与执行逐项一致、套件已拆分）、ITL/TTFT 抖动/思考占比/缓存复用率、语料前缀与 needle 同源、输出预算按是否声明思考档分级。`insights.test.mjs` 与 `report.test.mjs` 分别覆盖历史趋势/对比/漂移的边界输入，以及 Markdown/HTML 报告的结构、转义与不泄漏模型输出全文。`fit.test.mjs` 有 **15 条**：映射表结构、每个维度 id 都存在于真实 `capabilityScore().groups` 与 `targetMetrics()` 字段（以代码为准）、适配分公式与缺席归一、历史百分位与样本不足缺轴、强项/短板并列规则、固定 run 数据下排名顺序稳定（正反输入一致）、`summarizeRun` 与 `attachFit` 集成。五个测试都用 `DSH_MODEL_BENCH_ROOT` 或纯函数夹具，不触碰真实 profile。
+`smoke.mjs` 用 `test/fake-llm.mjs` 的假 LLM（无网络）跑完整引擎：目录解析、计时、全部能力判分、代码沙箱、落盘、CSV、运行中取消。`regressions.mjs` 针对评审问题逐条断言：超时判定、偶数样本中位数、burst 计数与预算、vm 纵深防御、summary/translate 判分、综合分跨运行一致性、稳定性缺失语义、计划即清单（`buildPlan` 派生与执行逐项一致、套件已拆分）、ITL/TTFT 抖动/思考占比/缓存复用率、语料前缀与 needle 同源、输出预算按是否声明思考档分级。`insights.test.mjs` 与 `report.test.mjs` 分别覆盖历史趋势/对比/漂移的边界输入，以及 Markdown/HTML 报告的结构、转义与不泄漏模型输出全文。`fit.test.mjs` 有 **15 条**：映射表结构、每个维度 id 都存在于真实 `capabilityScore().groups` 与 `targetMetrics()` 字段（以代码为准）、适配分公式与缺席归一、历史百分位与样本不足缺轴、强项/短板并列规则、固定 run 数据下排名顺序稳定（正反输入一致）、`summarizeRun` 与 `attachFit` 集成。`round8.test.mjs` 有 **15 条**：Wilson 区间与 meanInterval、稳定性 confidence 字段、饱和题识别（阈值/旧口径排除/近满分自动采样/权重守恒与挪给组合题与 hard 题）、`capabilityScore` 的 `caseStats`、自动采样与视觉跳过后的计划请求数、执行器自动采样 scores/spread 与视觉 0 请求、冷启动同轮成对比较与历史池优先、速度池 key 隔离 `reported` 与默认档语义、`format-conflict`/`tool-loop-revise`（4 轮闭环与分段判分）/`code-boundary-tags` 判分、端到端「历史饱和统计 → 权重调整 → 写回摘要 → 下一轮累计」、客户端 `locale.register` 抛错且 `/settings` 离线时 `t()` 仍返回中文不露键名。六个测试都用 `DSH_MODEL_BENCH_ROOT` 或纯函数夹具，不触碰真实 profile。
 
 ### 持续集成（GitHub Actions）
 
-- 工作流模板在 `ci/test.yml`（与测试一起版本管理），内容是：`actions/checkout` → `actions/setup-node@v4`（Node 22）→ 语法检查 `node --check index.js client.js lib/*.js lib/suites/*.js test/*.mjs` → 校验 `package.json` 与 `locale/*.json` 是合法 JSON → 循环跑 `test/smoke.mjs`、`test/regressions.mjs`、`test/insights.test.mjs`、`test/report.test.mjs`、`test/fit.test.mjs`。**全部离线**：不调用真实模型、不需要任何密钥，插件本身零运行时依赖，所以没有 `npm install` 步骤；`permissions: contents: read`。
+- 工作流模板在 `ci/test.yml`（与测试一起版本管理），内容是：`actions/checkout` → `actions/setup-node@v4`（Node 22）→ 语法检查 `node --check index.js client.js lib/*.js lib/suites/*.js test/*.mjs` → 校验 `package.json` 与 `locale/*.json` 是合法 JSON → 循环跑 `test/smoke.mjs`、`test/regressions.mjs`、`test/insights.test.mjs`、`test/report.test.mjs`、`test/fit.test.mjs`、`test/round8.test.mjs`。**全部离线**：不调用真实模型、不需要任何密钥，插件本身零运行时依赖，所以没有 `npm install` 步骤；`permissions: contents: read`。
 - **启用方法**（需要一次带 `workflow` 权限的推送）：`node ci/install-workflow.mjs --push` 或 `pwsh ./ci/install-workflow.ps1 -Push`，等价于把 `ci/test.yml` 复制到 `.github/workflows/test.yml` 再提交推送。不带 `--push` 只复制到工作区。
 - **本地已安装**：2026-12-21 已运行 `node ci/install-workflow.mjs`，把更新后的四脚本循环复制到 `.github/workflows/test.yml`（本工作区无 git，未提交推送；GitHub 仓库侧仍需用 `git` 提交 `.github/workflows/test.yml` 才会触发 Actions）。
 - 为什么没直接放在 `.github/workflows/`：当前维护令牌是 fine-grained PAT，没有 `Workflows: Read and write`（GitHub 对 `.github/workflows/*` 的创建/更新强制要求），git push 会报 `refusing to allow a Personal Access Token to create or update workflow`，Contents API 也是 403。`ci/` 下的模板与两个安装脚本已推送（commit `b4c7b68`）；克隆者跑一条上面的命令，或直接用带 `workflow` 权限的令牌推送该文件，Actions 即开始运行。

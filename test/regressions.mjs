@@ -229,20 +229,20 @@ check('numbers parses thousand separators', () => {
     assert.equal(plannedProbes(o, withMeta), plan.length);
     assert.equal(plannedRequests(o, withMeta), plan.reduce((sum, item) => sum + item.calls, 0));
     // perf: 4 档（S/M/L/ZH）× 2 次 + 2 decode + 1 burst 聚合 = 11 探针 / 4*2+2+4 = 14 请求
-    // capability: 30 探针 / 31 请求（含多轮工具闭环 tool-loop 的 2 轮请求）；默认不含 security（默认关闭）
+    // capability: 33 探针 / 37 请求（多轮工具闭环 tool-loop 2 轮 + 二次修改 tool-loop-revise 4 轮）；默认不含 security（默认关闭）
     // stability: 4 json + 3 收尾 + 1 档位校验 = 8 探针 / 8 请求
     assert.equal(plan.filter((x) => x.suite === 'perf').length, 11);
     assert.equal(plan.filter((x) => x.suite === 'perf').reduce((s, x) => s + x.calls, 0), 14);
-    assert.equal(plan.filter((x) => x.suite === 'capability').length, 30);
-    assert.equal(plan.filter((x) => x.suite === 'capability').reduce((s, x) => s + x.calls, 0), 31);
+    assert.equal(plan.filter((x) => x.suite === 'capability').length, 33);
+    assert.equal(plan.filter((x) => x.suite === 'capability').reduce((s, x) => s + x.calls, 0), 37);
     assert.equal(plan.filter((x) => x.suite === 'stability').length, 8);
     assert.equal(plan.filter((x) => x.suite === 'security').length, 0, 'security suite is off by default');
-    assert.equal(plannedProbes(o, withMeta), 11 + 30 + 8);
-    assert.equal(plannedRequests(o, withMeta), 14 + 31 + 8);
+    assert.equal(plannedProbes(o, withMeta), 11 + 33 + 8);
+    assert.equal(plannedRequests(o, withMeta), 14 + 37 + 8);
     // 没有声明任何档位的模型：不发档位校验探针（计划里没有它，而不是执行时才发现）
     const noEffort = buildPlan(o, { efforts: [] });
     assert.equal(noEffort.filter((x) => x.suite === 'stability').length, 7);
-    assert.equal(plannedProbes(o, { efforts: [] }), 11 + 30 + 7);
+    assert.equal(plannedProbes(o, { efforts: [] }), 11 + 33 + 7);
     // 按套件
     assert.equal(plannedProbes(resolveOptions({ suites: ['perf'] })), 11);
     assert.equal(plannedRequests(resolveOptions({ suites: ['perf'] })), 14);
@@ -474,6 +474,7 @@ check('csv: text starting with = + - @ (or TAB/CR) gets a leading space; normal 
     'code-tdd-chunk': 'function chunk(arr,size){var out=[];for(var i=0;i<arr.length;i+=size)out.push(arr.slice(i,i+size));return out}',
     'code-lru': 'class LRUCache{constructor(c){this.cap=c;this.m=new Map()}get(k){if(!this.m.has(k))return -1;var v=this.m.get(k);this.m.delete(k);this.m.set(k,v);return v}put(k,v){if(this.m.has(k))this.m.delete(k);this.m.set(k,v);if(this.m.size>this.cap)this.m.delete(this.m.keys().next().value)}}',
     'code-valid-parens': 'function minRemovals(s){var o=0,d=0;for(var i=0;i<s.length;i++){var c=s[i];if(c==="(")o++;else if(o>0)o--;else d++}return o+d}',
+    'code-boundary-tags': 'function normalizeTags(input){if(!Array.isArray(input))return [];var out=[];for(var i=0;i<input.length;i++){var v=input[i];if(typeof v!=="string")continue;var t=v.trim().toLowerCase();if(!t)continue;if(out.indexOf(t)<0)out.push(t)}return out}',
   };
   check('code cases: tiered set present (easy/mid/hard), read-code + compose + tdd included', () => {
     const list = codeCases({ codeSeed: 111 });
