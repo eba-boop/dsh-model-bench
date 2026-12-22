@@ -30,9 +30,12 @@ jobs:
       # The plugin itself has zero runtime dependencies and needs no install step.
       - name: Syntax check
         run: |
-          for f in index.js client.js lib/*.js lib/suites/*.js test/*.mjs; do
+          for f in index.js client.js lib/*.js lib/suites/*.js scripts/*.mjs test/*.mjs; do
             node --check "$f" || exit 1
           done
+
+      - name: Check generated client
+        run: node scripts/build-client.mjs --check
 
       - name: Validate manifests and locale files
         run: |
@@ -41,7 +44,7 @@ jobs:
       - name: Offline tests
         run: |
           # test/fake-llm.mjs is a helper module, not a suite.
-          for f in test/smoke.mjs test/regressions.mjs test/insights.test.mjs test/report.test.mjs test/fit.test.mjs test/round8.test.mjs; do
+          for f in test/smoke.mjs test/regressions.mjs test/insights.test.mjs test/report.test.mjs test/fit.test.mjs test/round8.test.mjs test/round9.test.mjs; do
             echo "::group::$f"
             node "$f" || exit 1
             echo "::endgroup::"

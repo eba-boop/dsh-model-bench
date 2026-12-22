@@ -113,16 +113,27 @@ export function apply(ctx, config) {
         ? body.metas.slice(0, 50).map((m) => (m && typeof m === 'object' ? { efforts: Array.isArray(m.efforts) ? m.efforts : [], ...(Array.isArray(m.modalities) ? { modalities: m.modalities } : {}) } : null))
         : null;
       const count = metas ?? Array.from({ length: Math.max(1, Math.min(50, Math.round(Number(body.targets) || 1))) }, () => null);
-      let totalProbes = 0, totalRequests = 0;
+      let totalProbes = 0, totalRequests = 0, totalInputTokens = 0, totalOutputCapTokens = 0;
       for (const meta of count) {
         const plan = buildPlan(options, meta);
         totalProbes += plan.length;
         totalRequests += plan.reduce((sum, item) => sum + item.calls, 0);
+        for (const item of plan) {
+          totalInputTokens += item.estimate?.inputTokens ?? 0;
+          totalOutputCapTokens += item.estimate?.outputCapTokens ?? 0;
+        }
       }
       const targets = count.length;
       const probes = Math.round(totalProbes / targets);
       const requests = Math.round(totalRequests / targets);
-      return { probes, requests, targets, totalProbes, totalRequests, exact: Boolean(metas), options };
+      return {
+        probes, requests, targets, totalProbes, totalRequests,
+        inputTokens: Math.round(totalInputTokens / targets),
+        outputCapTokens: Math.round(totalOutputCapTokens / targets),
+        totalInputTokens: Math.round(totalInputTokens),
+        totalOutputCapTokens: Math.round(totalOutputCapTokens),
+        exact: Boolean(metas), options,
+      };
     },
   });
 

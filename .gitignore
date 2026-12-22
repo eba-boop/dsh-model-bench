@@ -1,4 +1,4 @@
-﻿# Local scratch files. Tests under test/ are tracked: they run offline against a fake LLM.
+# Local scratch files. Tests under test/ are tracked: they run offline against a fake LLM.
 *.log
 .env
 .env.*

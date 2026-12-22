@@ -2,6 +2,46 @@
 
 针对评审意见做的修复与收紧，原有前后端功能保持不变。当前口径版本：`perfProfile = 2026-12-v3`（v3 起 prefill 新增中文 ZH 档、prefill 与暗号文档同源；v2 历史自动排除出速度池）。
 
+## 第十轮：任务 A —— 拆分 client.js 与词典单一来源（2026-12-22）
+
+按《dsh-model-bench 优化任务书》任务 A 执行，纯前端源码拆分，行为保持不变；不涉及题目内容、判分规则或探针尺寸，口径常量不变。
+
+| 项 | 位置 | 内容 |
+|---|---|---|
+| 模块注册表 | `client/src/00-registry.js` | `__clientDef` / `__clientUse`；所有模块仍拼接进同一个 `factory` 作用域。普通模块由构建脚本包进独立块作用域，避免多个模块的顶层 `const` 解构重名，模块工厂闭包捕获各自块内绑定。 |
+| 词典单一来源 | `client/src/05-dict.js`（生成）、`scripts/build-client.mjs` | `FALLBACK_ZH` / `FALLBACK_EN` 由 `locale/zh.json`、`locale/en.json` 的 `ui` 字段经 `JSON.stringify(obj, null, 2)` 生成，禁止手改；其它 `client/src/` 文件不含 `"autoSampled"` 等词典字面量。 |
+| 源码拆分 | `client/src/08-constants.js`、`10-format.js`、`15-api.js`、`20-style.js`、`30-primitives.js`、`40-panels.js`、`50-setup.js`、`60-results.js`、`70-page.js`、`90-apply.js` | 按任务书职责表搬迁原 `client.js` 内容；样式注入逻辑迁入 `20-style.js` 的 `injectStyles(ctx)`；`NAMESPACE` / `PANEL_ID` / `PANEL_ORDER` 留在 `90-apply.js`；`entry.template.js` 为外壳模板，不参与模块拼接。手写模块最大 292 行（`70-page.js`）；生成物 `05-dict.js` 因中英文各 268 键按漂亮格式展开为 541 行，属于生成数据文件，不手改。 |
+| 构建脚本 | `scripts/build-client.mjs` | 零第三方依赖（仅 `node:fs` / `node:path` / `node:url`）：重新生成 `05-dict.js`，按文件名顺序装配 `client/src/*.js` 到模板并写根目录 `client.js`；`--check` 只校验不改文件，词典、模板产物任一不一致即非零退出并提示 `npm run build:client`。 |
+| 入口与 CI | `package.json`、`ci/test.yml`、`.github/workflows/test.yml` | 新增 `build:client`；`test` 最前面加 `node scripts/build-client.mjs --check &&`；CI 语法检查纳入 `scripts/*.mjs`，测试前单独跑 `--check`。 |
+| 文档 | `client/README.md`（新）、`README.md` | 新增源文件职责/允许依赖表与「前端源码结构」小节，说明修改入口是 `client/src/`、根 `client.js` 是生成产物。 |
+
+**验证（2026-12-22）**：`node scripts/build-client.mjs --check` 通过；`client.js` 加载后的导出键、`zh`/`en` 词典（各 268 键）、`BenchGlyph` 与 `rankFit` 结果与拆分前逐项相等；`round8.test.mjs` 两条客户端词典兜底测试断言未改、通过；除 `05-dict.js` 外 `client/src/` 无 `"autoSampled"` 字面量（`client.js` 中该字面量仅来自生成的两份词典，按语言各 1 处，`grep -c` 为 2 行）；原 `smoke` / `regressions` 50 条 / `insights` / `report` / `fit` 15 条 / `round9` 6 条均通过。完整验证结果见任务 A 提交记录。
+
+## 第九轮：评审项核对 + 成本预估 / 非预期截断统计 / 严格判分修正（2026-12-22）
+
+先对当前 `main`（commit `3bf4fa1eaa`）逐项核对评审描述，避免“修一个不存在的实现”：
+
+| 评审项 | 当前代码是否存在 | 处置 |
+|---|---|---|
+| `format-exact` 早停放宽、早停探针 usage=0 | **不存在**。当前快照没有 `earlyStop` / `earlyStopped` 或按行尾提前中止的代码；`capability.run()` 对普通能力题只发一次请求后交给 `grade()`，`format-exact` 要求 `rows.length === 4`。 | 不改判分逻辑；在 `test/round9.test.mjs` 固定断言：第 5 行或 `END` 同行尾随文字均不能满分，防止以后引入早停时回归。 |
+| `QUICK_PRESET` 含 needle-3 与 prefill-L 导致 quick 不省 | **不存在**。当前快照没有 `QUICK_PRESET` 或 quick 套件组合；UI 只有套件勾选与参数项。 | 不新增/不改预设；保留原计划结构，补充“预计 token”展示，让所有组合的真实上下文成本可见。 |
+| `budgetLearned` 自适应输出预算偏紧 | **不存在**。当前预算仍是静态 `caseMaxTokens`：声明思考档时取 `max(用例自身 maxTokens, capabilityMaxTokens)`，未声明时用用例自身 `maxTokens`（hard 的 `code-lru` 800、`code-valid-parens` 500、`tool-loop-revise` 300 等均已显式配置）。 | 不加会反向收紧的自适应层；新增非预期截断统计与提示，便于定位并手动提高 `capabilityMaxTokens` 后重跑。 |
+| `case-banks.normalizeSeed` 回绕，与 `code-cases.normalizeCodeSeed` 不一致 | 没有 `case-banks` 文件；但 `normalizeCodeSeed` 在本快照仍用 `>>> 0` 回绕（`2**32+1 → 1`），确是隐患。 | 新增 `lib/util.js` `normalizeSeed()` 统一钳制到 `[1, 2^32−1]`；`normalizeCodeSeed` 委托它，`capabilityCases` 在构造前也显式归一化，直接调用 API 与 `resolveOptions` 同口径。 |
+| `json-strict` 随机抽 3 个姓名却未出现在题面/判分 | **不存在** `NAMES` 随机抽取；但题面未说明 `name` 可自拟，且 city 用 `has()` 只查出现、不查顺序，确实是判分漏洞。 | 题面改为 `name(字符串，可自拟)`；city 改为按题面顺序逐项比较 `成都,里昂,圣保罗`，乱序不再满分；补回归测试。 |
+| `lib/suites/stability.js` 文件头带 BOM | **不存在**，文件首字节为 `2F 2A 2A`（`/**`）；全量 JS/MJS 扫描无 BOM。 | 不改；在 `round9` 加 BOM 防回归断言。 |
+
+实际落地的优化：
+
+| 项 | 位置 | 内容 |
+|---|---|---|
+| 严格格式与城市顺序 | `lib/cases.js` | `json-strict` 题面明确 `name` 可自拟；city 改为有序比较（`成都,里昂,圣保罗`）；`format-exact` 保持原严格四行判分，无早停短路。 |
+| 种子归一统一 | `lib/util.js`、`lib/code-cases.js`、`lib/cases.js` | `normalizeSeed()` 统一钳制到 `MAX_SEED=0xffffffff`；`normalizeCodeSeed` 复用；`capabilityCases` 显式归一后同时传给普通用例与代码题，`2**32+1` 不再悄悄变成 1。 |
+| 计划 token 估算 | `lib/estimate.js`（新）、`lib/suites/*.js`、`lib/plan.js`、`lib/run.js`、`index.js`、`client.js`、`locale/zh.json`、`locale/en.json` | 每个计划项带 `{ inputTokens, outputCapTokens }`（ASCII 4 字符/token、非 ASCII 1.5 token/字符的粗估；输入含 prompt 与工具定义，输出为 maxTokens 上限）；`plannedTokenEstimate()` 汇总；`/plan` 返回单目标与合计估算；按钮旁显示“输入 ≈ / 输出上限 ≈ tokens（估算，不含系统提示与图片）”；纯文本模型视觉探针估算归零。 |
+| 非预期截断统计 | `lib/bench.js`、`lib/run.js`、`lib/store.js`、`lib/report.js`、`client.js`、`lib/tools.js`、`locale/*.json` | `truncationStats()` 统计 `finish==='max-tokens'`，排除按设计的稳定性 `truncate` 探针和 `skipped`；每个 target 带 `truncation`，`run.summary.truncation` 汇总 `checked/truncated/rate/affected`，重跑摘要也带；历史索引保留 target 字段；Markdown/HTML 报告、结果页警示条与 `model_bench` 工具输出均提示；不改实际输出预算与请求次数。 |
+| 测试与文档 | `test/round9.test.mjs`（新，6 条）、`package.json`、`ci/test.yml`、`.github/workflows/test.yml`、`README.md`、本文件 | `npm test` 与 CI 加入 round9；文档更新 locale 键数 268、七个测试与新增成本/截断字段说明。 |
+
+**验证（2026-12-22）**：34 个 JS/MJS 文件 `node --check` 0 失败；`package.json` 与两份 locale JSON 合法；`smoke` ALL OK、`regressions` **50** 条、`insights` ok、`report` ok、`fit` **15** 条、`round8` **16** 条、`round9` **6** 条全过；zh/en 均 **268** 键且键集一致。
+
 ## 第八轮：任务适配中文化 + 饱和题/置信度/公平性优化（2026-12-21）
 
 | 项 | 位置 | 内容 |
