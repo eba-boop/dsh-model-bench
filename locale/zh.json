@@ -61,6 +61,7 @@
     "confidenceHint": "Wilson 区间：样本越少区间越宽，点估计不要过度解读",
     "confidenceOk": "成功率 {text}",
     "confidenceTitle": "95% 置信区间",
+    "contextNote": "口径说明",
     "crossSuiteHit": "prefill-L → 长上下文命中 {n} tokens（存活）",
     "crossSuiteMiss": "未观察到跨套件命中",
     "ctx": "上下文",

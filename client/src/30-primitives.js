@@ -20,6 +20,13 @@ __clientDef('primitives', () => {
     return h('a', { href, download, className: `dmb-link${large ? ' dmb-lg' : ''}` }, children);
   }
 
+  /** 可折叠口径说明：默认收起，只显示「? 口径说明」一行，避免首次打开页面就是大段方法论。 */
+  function ContextNote({ t, children }) {
+    return h('details', { className: 'dmb-context' },
+      h('summary', null, t('contextNote')),
+      h('div', { className: 'dmb-context-body' }, children));
+  }
+
   /**
    * 三轴折线：能力 / 速度 / 稳定分（0–100）随历次运行的变化。
    * 纯 SVG、无外部依赖；x 轴按运行顺序均分，缺失值的点断开。
@@ -62,5 +69,5 @@ __clientDef('primitives', () => {
       h('div', { className: 'dmb-chart-legend' }, axes.map(([id, key, color]) =>
         h('span', { key: id }, h('i', { style: { background: color } }), t(key)))));
   }
-  return { BenchGlyph, Tag, GradeBadge, ExportLink, TrendChart };
+  return { BenchGlyph, Tag, GradeBadge, ExportLink, TrendChart, ContextNote };
 });

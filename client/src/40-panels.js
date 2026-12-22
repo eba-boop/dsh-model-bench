@@ -1,5 +1,6 @@
 const { api } = __clientUse('api');
 const { fmtScore, skipReasonText } = __clientUse('format');
+const { ContextNote } = __clientUse('primitives');
 
 __clientDef('panels', () => {
   /** 同轮双目标对比：各维度差值 + 逐探针得分对齐。 */
@@ -103,7 +104,7 @@ __clientDef('panels', () => {
     const dimLabel = (d) => t(d.labelKey ?? `fitDim_${d.id}`);
     return h('div', { className: 'dmb-card dmb-section dmb-fit' },
       h('h3', null, t('fitTitle')),
-      h('p', { className: 'dmb-hint' }, t('fitHint')),
+      h(ContextNote, { t }, t('fitHint')),
       h('div', { style: { marginTop: 12, display: 'flex', flexDirection: 'column', gap: 10 } }, withFit.map((target) => {
         const tasks = target.fit.tasks.filter((x) => x.score != null).slice().sort((a, b) => b.score - a.score || (taskOrder.findIndex((o) => o.id === a.id) - taskOrder.findIndex((o) => o.id === b.id)));
         const best = tasks[0];

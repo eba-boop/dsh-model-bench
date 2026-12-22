@@ -1,6 +1,6 @@
 const { api } = __clientUse('api');
 const { fmtMs, fmtNum, fmtScore, fmtTokens, scoreClass, skipReasonText, confidenceLines } = __clientUse('format');
-const { GradeBadge, Tag, TrendChart } = __clientUse('primitives');
+const { GradeBadge, Tag, TrendChart, ContextNote } = __clientUse('primitives');
 const { MIN_SPEED_POOL_FALLBACK } = __clientUse('constants');
 
 __clientDef('results', () => {
@@ -152,7 +152,7 @@ __clientDef('results', () => {
           h('div', { className: 'dmb-stat' }, h('b', null, perf.burst ? `${fmtNum(perf.burst.tps)} ${t('unitTps')}` : '—'), h('span', null, `${t('colBurst')} · ${t('unitMs')} ${perf.burst ? fmtMs(perf.burst.ms) : '—'}`)),
         target.security ? h('div', { className: 'dmb-stat' }, h('b', null, target.security.score == null ? '—' : `${fmtScore(target.security.score)}%`), h('span', null, t('securityScore'))) : null),
         confidenceLines(t, target.stability).length ? h('p', { className: 'dmb-hint', style: { marginTop: 10 } }, `${t('confidenceTitle')}：${confidenceLines(t, target.stability).join(' · ')}`) : null,
-        h('p', { className: 'dmb-hint', style: { marginTop: 12 } }, t('scopeNote', { min: MIN_SPEED_POOL_FALLBACK })),
+        h(ContextNote, { t }, t('scopeNote', { min: MIN_SPEED_POOL_FALLBACK })),
         // 长上下文深度曲线：needle-3 三个埋针深度的命中率（不改请求，只按判分结果汇总）。
         perf.longContext?.depths?.length ? h('div', { style: { marginTop: 12 } },
           h('div', { className: 'dmb-hint' }, t('depthTitle')),
@@ -165,20 +165,21 @@ __clientDef('results', () => {
               h('tr', { key: name }, h('td', null, name), h('td', { className: 'dmb-num' }, `${fmtScore(g.score)}%`), h('td', { className: 'dmb-num' }, String(g.cases))))))) : null,
         target.perf?.burst?.burstDetail ? h('div', { style: { marginTop: 12 } }, h('div', { className: 'dmb-hint' }, t('burstDetail')), h('div', { className: 'dmb-tags' }, target.perf.burst.burstDetail.map((d, i) => h('span', { key: i, className: 'dmb-pill' }, `#${i + 1} ${fmtNum(d.tps)} ${t('unitTps')} · ${fmtMs(d.ms)}${d.ok ? '' : ' ✗'}`)))) : null) : null,
       tab === 'trend' ? h(TrendTab, { t, target }) : null,
-      tab === 'perf' ? h('div', null, h('p', { className: 'dmb-hint' }, t('perfContext')), perfProbes.length ? perfProbes.map((p, i) => h(ProbeRow, { key: i, t, probe: p })) : h('div', { className: 'dmb-empty' }, t('noProbes'))) : null,
+      tab === 'perf' ? h('div', null, h(ContextNote, { t }, t('perfContext')), perfProbes.length ? perfProbes.map((p, i) => h(ProbeRow, { key: i, t, probe: p })) : h('div', { className: 'dmb-empty' }, t('noProbes'))) : null,
       tab === 'capability' ? h('div', null,
-        h('p', { className: 'dmb-hint' }, t('capabilityContext')),
-        run?.saturation ? h('p', { className: 'dmb-hint' }, t('saturationNote', {
-          runs: run.saturation.runsUsed ?? 0, samples: run.saturation.samples ?? 0,
-          saturated: (run.saturation.saturated ?? []).length, auto: (run.saturation.autoVariance ?? []).length, freed: run.saturation.freed ?? 0,
-        })) : null,
+        h(ContextNote, { t },
+          h('p', null, t('capabilityContext')),
+          run?.saturation ? h('p', null, t('saturationNote', {
+            runs: run.saturation.runsUsed ?? 0, samples: run.saturation.samples ?? 0,
+            saturated: (run.saturation.saturated ?? []).length, auto: (run.saturation.autoVariance ?? []).length, freed: run.saturation.freed ?? 0,
+          })) : null),
         probes.filter((p) => p.suite === 'capability').length
           ? Object.keys(groups).map((name) => h('div', { key: name, style: { marginTop: 10 } },
               h('div', { className: 'dmb-faint', style: { fontSize: 11, fontWeight: 600, letterSpacing: '.02em' } }, name),
               groups[name].map((p, i) => h(ProbeRow, { key: i, t, probe: p }))))
           : h('div', { className: 'dmb-empty' }, t('noProbes'))) : null,
       tab === 'stability' ? h('div', null,
-        h('p', { className: 'dmb-hint' }, t('stabilityContext')),
+        h(ContextNote, { t }, t('stabilityContext')),
         confidenceLines(t, target.stability).length ? h('p', { className: 'dmb-hint' }, `${t('confidenceTitle')}：${confidenceLines(t, target.stability).join(' · ')}（${t('confidenceHint')}）`) : null,
         stabilityProbes.length ? stabilityProbes.map((p, i) => h(ProbeRow, { key: i, t, probe: p })) : h('div', { className: 'dmb-empty' }, t('noProbes'))) : null,
       tab === 'security' ? h('div', null,

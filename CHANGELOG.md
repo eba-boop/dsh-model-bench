@@ -2,6 +2,20 @@
 
 针对评审意见做的修复与收紧，原有前后端功能保持不变。当前口径版本：`perfProfile = 2026-12-v3`（v3 起 prefill 新增中文 ZH 档、prefill 与暗号文档同源；v2 历史自动排除出速度池）。
 
+## 第十二轮：README 瘦身、工具简介压缩与口径说明折叠（2026-12-22）
+
+针对“首次使用者打开 README 看到的是方法论、工具简介像长篇机制说明、页面首次打开满屏口径解释”的问题，只做信息架构与展示层收拾，不改变任何评测、判分、采样或请求逻辑，也不改变口径版本。
+
+| 项 | 位置 | 内容 |
+|---|---|---|
+| README 只服务首次使用者 | `README.md` | 从 62.8 KB / 311 行压到约 10.8 KB / 128 行：定位、两种入口、使用流程、套件与常用组合/预算参考、4 条计分规则、10 个常用参数、数据隐私、已知限制 Top 6、常见问题、文档索引。删除的第八/九轮章节、实测记录、观测指标、语料设计、输出预算、任务适配、饱和题/置信度、前端源码结构全部迁入 `docs/`，没有丢失事实。 |
+| 细节分层归档 | `docs/METHODOLOGY.md`（新）、`docs/SCORING.md`（新）、`docs/PARAMETERS.md`（新）、`docs/DEVELOPMENT.md`（新）、`docs/RUNS.md`（新） | 方法/探针/沙箱/语料/预算/饱和题与完整已知限制进 METHODOLOGY；计分、能力天花板、任务适配映射与排名进 SCORING；完整参数表进 PARAMETERS；安装、构建、测试、CI、源码入口进 DEVELOPMENT；历史实测记录进 RUNS。同步修正旧文中的口径计数（269 键）、失效链接与过时的无 git 描述。 |
+| 工具描述压缩 | `lib/tools.js` | `DESCRIPTION` 从 692 字符压到 196 字符，只保留“能做什么、四个 action、默认三套件、真实 token 消耗、用 suites / budgetRequests 控量”；机制细节交给动作参数与文档。参数与执行逻辑未变。 |
+| 页面口径说明默认折叠 | `client/src/30-primitives.js`、`40-panels.js`、`60-results.js`、`70-page.js`、`20-style.js`、locale | 新增 `ContextNote` 原语（原生 `<details>`，默认收起，摘要显示「? 口径说明」）；`fitHint`、`scopeNote`、`perfContext`、`capabilityContext` + `saturationNote`、`stabilityContext` 由常驻大段文字改为可折叠块。新增短词典键 `contextNote`（中英各一），重新生成 `client/src/05-dict.js` 与 `client.js`；UI 首屏只保留结果与简短提示，展开后才显示方法论。 |
+| 源码结构记录 | `client/README.md` | 更新 `30-primitives.js` / `40-panels.js` 的允许依赖（`ContextNote`、`primitives`）。 |
+
+**验证（2026-12-22）**：`scripts/build-client.mjs --check` 通过；`smoke`、`regressions` 50、`insights`、`report`、`fit` 15、`round8` 16、`round9` 6、`case-banks` 7 全部通过；zh/en 各 **269** 个 UI 键且键集一致；README 中不再含第八/九轮章节、实测记录或大段实现细节。
+
 ## 第十一轮：任务 B —— 静态用例参数化与能力口径 v3（2026-12-22）
 
 按《dsh-model-bench 优化任务书》任务 B 执行，所有改动保持默认探针数/请求数不变（声明思考档且含 image：52 探针 / 59 请求；未声明思考档：51 / 58；纯文本：再 −1 请求）。

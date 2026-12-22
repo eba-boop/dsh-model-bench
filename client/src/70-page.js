@@ -1,6 +1,6 @@
 const { API, api } = __clientUse('api');
 const { fmtScore, fmtTime } = __clientUse('format');
-const { BenchGlyph, ExportLink } = __clientUse('primitives');
+const { BenchGlyph, ExportLink, ContextNote } = __clientUse('primitives');
 const { ComparePanel, FitPanel } = __clientUse('panels');
 const { Setup, Options } = __clientUse('setup');
 const { TargetTable, TargetDetail } = __clientUse('results');
@@ -263,7 +263,7 @@ __clientDef('page', () => {
           run.summary?.truncation?.truncated ? h('div', { className: 'dmb-notice dmb-warn', role: 'status' },
             t('truncationSummary', { truncated: run.summary.truncation.truncated, checked: run.summary.truncation.checked, rate: ((run.summary.truncation.rate ?? 0) * 100).toFixed(1) })) : null,
           h(TargetTable, { t, run, selectedKey, onSelect: setSelectedKey, sortBy, setSortBy }),
-          h('p', { className: 'dmb-hint', style: { marginTop: 10 } }, t('scopeNote', { min: run.summary?.speedPool?.minSamples ?? MIN_SPEED_POOL_FALLBACK })),
+          h(ContextNote, { t }, t('scopeNote', { min: run.summary?.speedPool?.minSamples ?? MIN_SPEED_POOL_FALLBACK })),
           run.summary?.speedPool ? h('p', { className: 'dmb-hint', style: { marginTop: 4 } }, t('speedPoolNote', { runs: run.summary.speedPool.runs ?? 0, tps: run.summary.speedPool.tpsSamples ?? 0, ttft: run.summary.speedPool.ttftSamples ?? 0, min: run.summary.speedPool.minSamples ?? MIN_SPEED_POOL_FALLBACK })) : null,
           run.summary?.speedPool?.mode === 'pairwise' || run.summary?.speedPool?.mode === 'mixed' ? h('p', { className: 'dmb-hint', style: { marginTop: 4 } }, t('speedPoolPairwise', { pairwise: run.summary.speedPool.pairwiseTargets ?? 0 })) : null,
           run.saturation && ((run.saturation.saturated ?? []).length || (run.saturation.autoVariance ?? []).length) ? h('p', { className: 'dmb-hint', style: { marginTop: 4 } }, t('saturationSummary', { runs: run.saturation.runsUsed ?? 0, samples: run.saturation.samples ?? 0, saturated: (run.saturation.saturated ?? []).length, auto: (run.saturation.autoVariance ?? []).length, freed: run.saturation.freed ?? 0 })) : null,

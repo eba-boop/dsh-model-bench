@@ -115,6 +115,14 @@ __clientDef('style', () => {
     .dmb-fit-driver{display:block;font-size:11.5px;line-height:1.5}
     .dmb-selects{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin-top:8px}
     .dmb-selects label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--dsw-alias-label-secondary);min-width:160px}
+    .dmb-context{margin-top:10px;font-size:12px;color:var(--dsw-alias-label-secondary)}
+    .dmb-context>summary{cursor:pointer;font-size:12px;color:var(--dsw-alias-label-secondary);user-select:none;list-style:none;display:inline-flex;align-items:center;gap:5px}
+    .dmb-context>summary::-webkit-details-marker{display:none}
+    .dmb-context>summary::before{content:'?';display:inline-flex;align-items:center;justify-content:center;width:14px;height:14px;border:1px solid var(--dsw-alias-border-l2);border-radius:50%;font-size:9px;line-height:1}
+    .dmb-context[open]>summary{color:var(--dsw-alias-label-primary)}
+    .dmb-context-body{margin-top:5px;padding:7px 10px;border-left:2px solid var(--dsw-alias-border-l2);line-height:1.55}
+    .dmb-context-body p{margin:0 0 6px}
+    .dmb-context-body p:last-child{margin-bottom:0}
     .dmb-card.page{padding:16px 18px}
     @media(max-width:640px){.dmb-page{padding-left:12px;padding-right:12px}.dmb-fields{grid-template-columns:repeat(2,minmax(0,1fr))}.dmb-targets{grid-template-columns:1fr}}
   `;

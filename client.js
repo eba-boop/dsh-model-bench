@@ -78,6 +78,7 @@ window.__ModuleLoader__.load({
       "confidenceHint": "Wilson 区间：样本越少区间越宽，点估计不要过度解读",
       "confidenceOk": "成功率 {text}",
       "confidenceTitle": "95% 置信区间",
+      "contextNote": "口径说明",
       "crossSuiteHit": "prefill-L → 长上下文命中 {n} tokens（存活）",
       "crossSuiteMiss": "未观察到跨套件命中",
       "ctx": "上下文",
@@ -349,6 +350,7 @@ window.__ModuleLoader__.load({
       "confidenceHint": "Wilson intervals: wider with fewer samples; do not over-read a point estimate",
       "confidenceOk": "Call success {text}",
       "confidenceTitle": "95% confidence intervals",
+      "contextNote": "Scoring notes",
       "crossSuiteHit": "prefill-L → long-context hit {n} tokens (alive)",
       "crossSuiteMiss": "no cross-suite hit observed",
       "ctx": "Context",
@@ -749,6 +751,14 @@ window.__ModuleLoader__.load({
             .dmb-fit-driver{display:block;font-size:11.5px;line-height:1.5}
             .dmb-selects{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin-top:8px}
             .dmb-selects label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--dsw-alias-label-secondary);min-width:160px}
+            .dmb-context{margin-top:10px;font-size:12px;color:var(--dsw-alias-label-secondary)}
+            .dmb-context>summary{cursor:pointer;font-size:12px;color:var(--dsw-alias-label-secondary);user-select:none;list-style:none;display:inline-flex;align-items:center;gap:5px}
+            .dmb-context>summary::-webkit-details-marker{display:none}
+            .dmb-context>summary::before{content:'?';display:inline-flex;align-items:center;justify-content:center;width:14px;height:14px;border:1px solid var(--dsw-alias-border-l2);border-radius:50%;font-size:9px;line-height:1}
+            .dmb-context[open]>summary{color:var(--dsw-alias-label-primary)}
+            .dmb-context-body{margin-top:5px;padding:7px 10px;border-left:2px solid var(--dsw-alias-border-l2);line-height:1.55}
+            .dmb-context-body p{margin:0 0 6px}
+            .dmb-context-body p:last-child{margin-bottom:0}
             .dmb-card.page{padding:16px 18px}
             @media(max-width:640px){.dmb-page{padding-left:12px;padding-right:12px}.dmb-fields{grid-template-columns:repeat(2,minmax(0,1fr))}.dmb-targets{grid-template-columns:1fr}}
           `;
@@ -789,6 +799,13 @@ window.__ModuleLoader__.load({
           /** 导出链接：结果区和历史列表共用同一样式，用 dmb-lg 区分大小，避免两处内联样式串重复。 */
           function ExportLink({ href, download, large, children }) {
             return h('a', { href, download, className: `dmb-link${large ? ' dmb-lg' : ''}` }, children);
+          }
+
+          /** 可折叠口径说明：默认收起，只显示「? 口径说明」一行，避免首次打开页面就是大段方法论。 */
+          function ContextNote({ t, children }) {
+            return h('details', { className: 'dmb-context' },
+              h('summary', null, t('contextNote')),
+              h('div', { className: 'dmb-context-body' }, children));
           }
 
           /**
@@ -833,7 +850,7 @@ window.__ModuleLoader__.load({
               h('div', { className: 'dmb-chart-legend' }, axes.map(([id, key, color]) =>
                 h('span', { key: id }, h('i', { style: { background: color } }), t(key)))));
           }
-          return { BenchGlyph, Tag, GradeBadge, ExportLink, TrendChart };
+          return { BenchGlyph, Tag, GradeBadge, ExportLink, TrendChart, ContextNote };
         });
     }
 
@@ -841,6 +858,7 @@ window.__ModuleLoader__.load({
     {
         const { api } = __clientUse('api');
         const { fmtScore, skipReasonText } = __clientUse('format');
+        const { ContextNote } = __clientUse('primitives');
 
         __clientDef('panels', () => {
           /** 同轮双目标对比：各维度差值 + 逐探针得分对齐。 */
@@ -944,7 +962,7 @@ window.__ModuleLoader__.load({
             const dimLabel = (d) => t(d.labelKey ?? `fitDim_${d.id}`);
             return h('div', { className: 'dmb-card dmb-section dmb-fit' },
               h('h3', null, t('fitTitle')),
-              h('p', { className: 'dmb-hint' }, t('fitHint')),
+              h(ContextNote, { t }, t('fitHint')),
               h('div', { style: { marginTop: 12, display: 'flex', flexDirection: 'column', gap: 10 } }, withFit.map((target) => {
                 const tasks = target.fit.tasks.filter((x) => x.score != null).slice().sort((a, b) => b.score - a.score || (taskOrder.findIndex((o) => o.id === a.id) - taskOrder.findIndex((o) => o.id === b.id)));
                 const best = tasks[0];
@@ -1111,7 +1129,7 @@ window.__ModuleLoader__.load({
     {
         const { api } = __clientUse('api');
         const { fmtMs, fmtNum, fmtScore, fmtTokens, scoreClass, skipReasonText, confidenceLines } = __clientUse('format');
-        const { GradeBadge, Tag, TrendChart } = __clientUse('primitives');
+        const { GradeBadge, Tag, TrendChart, ContextNote } = __clientUse('primitives');
         const { MIN_SPEED_POOL_FALLBACK } = __clientUse('constants');
 
         __clientDef('results', () => {
@@ -1263,7 +1281,7 @@ window.__ModuleLoader__.load({
                   h('div', { className: 'dmb-stat' }, h('b', null, perf.burst ? `${fmtNum(perf.burst.tps)} ${t('unitTps')}` : '—'), h('span', null, `${t('colBurst')} · ${t('unitMs')} ${perf.burst ? fmtMs(perf.burst.ms) : '—'}`)),
                 target.security ? h('div', { className: 'dmb-stat' }, h('b', null, target.security.score == null ? '—' : `${fmtScore(target.security.score)}%`), h('span', null, t('securityScore'))) : null),
                 confidenceLines(t, target.stability).length ? h('p', { className: 'dmb-hint', style: { marginTop: 10 } }, `${t('confidenceTitle')}：${confidenceLines(t, target.stability).join(' · ')}`) : null,
-                h('p', { className: 'dmb-hint', style: { marginTop: 12 } }, t('scopeNote', { min: MIN_SPEED_POOL_FALLBACK })),
+                h(ContextNote, { t }, t('scopeNote', { min: MIN_SPEED_POOL_FALLBACK })),
                 // 长上下文深度曲线：needle-3 三个埋针深度的命中率（不改请求，只按判分结果汇总）。
                 perf.longContext?.depths?.length ? h('div', { style: { marginTop: 12 } },
                   h('div', { className: 'dmb-hint' }, t('depthTitle')),
@@ -1276,20 +1294,21 @@ window.__ModuleLoader__.load({
                       h('tr', { key: name }, h('td', null, name), h('td', { className: 'dmb-num' }, `${fmtScore(g.score)}%`), h('td', { className: 'dmb-num' }, String(g.cases))))))) : null,
                 target.perf?.burst?.burstDetail ? h('div', { style: { marginTop: 12 } }, h('div', { className: 'dmb-hint' }, t('burstDetail')), h('div', { className: 'dmb-tags' }, target.perf.burst.burstDetail.map((d, i) => h('span', { key: i, className: 'dmb-pill' }, `#${i + 1} ${fmtNum(d.tps)} ${t('unitTps')} · ${fmtMs(d.ms)}${d.ok ? '' : ' ✗'}`)))) : null) : null,
               tab === 'trend' ? h(TrendTab, { t, target }) : null,
-              tab === 'perf' ? h('div', null, h('p', { className: 'dmb-hint' }, t('perfContext')), perfProbes.length ? perfProbes.map((p, i) => h(ProbeRow, { key: i, t, probe: p })) : h('div', { className: 'dmb-empty' }, t('noProbes'))) : null,
+              tab === 'perf' ? h('div', null, h(ContextNote, { t }, t('perfContext')), perfProbes.length ? perfProbes.map((p, i) => h(ProbeRow, { key: i, t, probe: p })) : h('div', { className: 'dmb-empty' }, t('noProbes'))) : null,
               tab === 'capability' ? h('div', null,
-                h('p', { className: 'dmb-hint' }, t('capabilityContext')),
-                run?.saturation ? h('p', { className: 'dmb-hint' }, t('saturationNote', {
-                  runs: run.saturation.runsUsed ?? 0, samples: run.saturation.samples ?? 0,
-                  saturated: (run.saturation.saturated ?? []).length, auto: (run.saturation.autoVariance ?? []).length, freed: run.saturation.freed ?? 0,
-                })) : null,
+                h(ContextNote, { t },
+                  h('p', null, t('capabilityContext')),
+                  run?.saturation ? h('p', null, t('saturationNote', {
+                    runs: run.saturation.runsUsed ?? 0, samples: run.saturation.samples ?? 0,
+                    saturated: (run.saturation.saturated ?? []).length, auto: (run.saturation.autoVariance ?? []).length, freed: run.saturation.freed ?? 0,
+                  })) : null),
                 probes.filter((p) => p.suite === 'capability').length
                   ? Object.keys(groups).map((name) => h('div', { key: name, style: { marginTop: 10 } },
                       h('div', { className: 'dmb-faint', style: { fontSize: 11, fontWeight: 600, letterSpacing: '.02em' } }, name),
                       groups[name].map((p, i) => h(ProbeRow, { key: i, t, probe: p }))))
                   : h('div', { className: 'dmb-empty' }, t('noProbes'))) : null,
               tab === 'stability' ? h('div', null,
-                h('p', { className: 'dmb-hint' }, t('stabilityContext')),
+                h(ContextNote, { t }, t('stabilityContext')),
                 confidenceLines(t, target.stability).length ? h('p', { className: 'dmb-hint' }, `${t('confidenceTitle')}：${confidenceLines(t, target.stability).join(' · ')}（${t('confidenceHint')}）`) : null,
                 stabilityProbes.length ? stabilityProbes.map((p, i) => h(ProbeRow, { key: i, t, probe: p })) : h('div', { className: 'dmb-empty' }, t('noProbes'))) : null,
               tab === 'security' ? h('div', null,
@@ -1305,7 +1324,7 @@ window.__ModuleLoader__.load({
     {
         const { API, api } = __clientUse('api');
         const { fmtScore, fmtTime } = __clientUse('format');
-        const { BenchGlyph, ExportLink } = __clientUse('primitives');
+        const { BenchGlyph, ExportLink, ContextNote } = __clientUse('primitives');
         const { ComparePanel, FitPanel } = __clientUse('panels');
         const { Setup, Options } = __clientUse('setup');
         const { TargetTable, TargetDetail } = __clientUse('results');
@@ -1568,7 +1587,7 @@ window.__ModuleLoader__.load({
                   run.summary?.truncation?.truncated ? h('div', { className: 'dmb-notice dmb-warn', role: 'status' },
                     t('truncationSummary', { truncated: run.summary.truncation.truncated, checked: run.summary.truncation.checked, rate: ((run.summary.truncation.rate ?? 0) * 100).toFixed(1) })) : null,
                   h(TargetTable, { t, run, selectedKey, onSelect: setSelectedKey, sortBy, setSortBy }),
-                  h('p', { className: 'dmb-hint', style: { marginTop: 10 } }, t('scopeNote', { min: run.summary?.speedPool?.minSamples ?? MIN_SPEED_POOL_FALLBACK })),
+                  h(ContextNote, { t }, t('scopeNote', { min: run.summary?.speedPool?.minSamples ?? MIN_SPEED_POOL_FALLBACK })),
                   run.summary?.speedPool ? h('p', { className: 'dmb-hint', style: { marginTop: 4 } }, t('speedPoolNote', { runs: run.summary.speedPool.runs ?? 0, tps: run.summary.speedPool.tpsSamples ?? 0, ttft: run.summary.speedPool.ttftSamples ?? 0, min: run.summary.speedPool.minSamples ?? MIN_SPEED_POOL_FALLBACK })) : null,
                   run.summary?.speedPool?.mode === 'pairwise' || run.summary?.speedPool?.mode === 'mixed' ? h('p', { className: 'dmb-hint', style: { marginTop: 4 } }, t('speedPoolPairwise', { pairwise: run.summary.speedPool.pairwiseTargets ?? 0 })) : null,
                   run.saturation && ((run.saturation.saturated ?? []).length || (run.saturation.autoVariance ?? []).length) ? h('p', { className: 'dmb-hint', style: { marginTop: 4 } }, t('saturationSummary', { runs: run.saturation.runsUsed ?? 0, samples: run.saturation.samples ?? 0, saturated: (run.saturation.saturated ?? []).length, auto: (run.saturation.autoVariance ?? []).length, freed: run.saturation.freed ?? 0 })) : null,

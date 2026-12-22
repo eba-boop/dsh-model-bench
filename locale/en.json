@@ -61,6 +61,7 @@
     "confidenceHint": "Wilson intervals: wider with fewer samples; do not over-read a point estimate",
     "confidenceOk": "Call success {text}",
     "confidenceTitle": "95% confidence intervals",
+    "contextNote": "Scoring notes",
     "crossSuiteHit": "prefill-L → long-context hit {n} tokens (alive)",
     "crossSuiteMiss": "no cross-suite hit observed",
     "ctx": "Context",
