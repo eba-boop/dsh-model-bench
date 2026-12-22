@@ -2,6 +2,12 @@
 
 针对评审意见做的修复与收紧，原有前后端功能保持不变。当前口径版本：`perfProfile = 2026-12-v3`（v3 起 prefill 新增中文 ZH 档、prefill 与暗号文档同源；v2 历史自动排除出速度池）、`scoreProfile = 2026-12-score-v1`。
 
+## 第十五轮：自查修复（2026-12-22）
+
+- **修复速度池摘要丢失声明档位语义**：`toSummary` 此前未带 `target.meta`，运行中的当前目标有 `meta.efforts/defaultEffort`，而 `store.list()` 历史摘要没有，`speedPoolKey` 会算出不同声明档位而永远对不上历史池。现摘要携带最小 `meta: { efforts, defaultEffort }`，旧索引升级时补该字段；并补 `test/p0.test.mjs` 断言。
+- **去除 `attachFit` 重复速度池实现**：`lib/fit.js` 的旧记录补算改走核心 `computeSpeedModel`，避免与主评分路径在 `partial`/`ttftUnstable`/`scoreProfile` 过滤上分叉，同时删除约 35 行重复池逻辑；`attachFit` 的幂等与 retryOf 行为保持不变。
+- 文档补充摘要携带 `meta` 的说明；其余逻辑、默认参数与测试数量不变。完整十组测试与 `build-client --check` 通过。
+
 ## 第十四轮：P0 —— 分数可比性与隐私底线（2026-12-22）
 
 按《dsh-model-bench 改进建议》P0 清单执行。P0 中的「饱和降权改可选」已由任务 C 的 `analysis.saturationWeights` 默认关闭覆盖；「去除前端词典双份维护」已由任务 A 的构建期生成 `05-dict.js` / `client.js` 与 `--check` 覆盖。本轮补齐其余项：

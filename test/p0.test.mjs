@@ -172,6 +172,7 @@ check('store.save/toCsv/toMarkdown/toHtml redact secrets; summary-only persists 
       options: { privacyMode, parallelTargets: 1, keepOutputChars: 1200 }, perfProfile: PERF_PROFILE, scoreProfile: SCORE_PROFILE,
       targets: [{
         key: 'p::m', label: 'p/m', provider: 'p', model: 'm', effort: 'default', status: 'done',
+        meta: { efforts: ['low', 'high'], defaultEffort: 'high' },
         probes: [{
           suite: 'capability', label: 'x', case: 'x', ok: false, score: 0,
           note: 'note contact foo@example.com', error: 'Bearer errsecret',
@@ -190,6 +191,8 @@ check('store.save/toCsv/toMarkdown/toHtml redact secrets; summary-only persists 
     }
     assert.ok(disk.includes('[REDACTED_EMAIL]'));
     assert.ok(disk.includes('[REDACTED_AMOUNT]'));
+    // 摘要必须保留 speedPoolKey 依赖的声明档位/defaultEffort，否则历史池 key 与当前目标对不上。
+    assert.deepEqual(store.list().find((row) => row.id === 'p0-standard').targets[0].meta, { efforts: ['low', 'high'], defaultEffort: 'high' });
 
     const only = makeRun('p0-only', 'summary-only');
     store.save(only);
