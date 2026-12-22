@@ -13,6 +13,7 @@ import { buildPlan, createRunner, resolveOptions, plannedProbes, plannedRequests
 import { caseMaxTokens, jsonMaxTokens } from '../lib/budget.js';
 import { RunStore, toCsv } from '../lib/store.js';
 import { benefit } from './fake-llm.mjs';
+import { generateSummaryFidelity, generateTranslateBoth } from '../lib/case-banks.js';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -111,16 +112,19 @@ check('sandbox: infinite loop times out', () => {
 /* ---------- 评分 ① summary-fidelity ---------- */
 const cases = capabilityCases({ longContextChars: 4000 });
 const byId = (id) => cases.find((c) => c.id === id);
+const summaryGen = generateSummaryFidelity(0);
+const sumAns = summaryGen.answer;
+const sumHouseholds = sumAns.households.toLocaleString('en-US');
 check('summary: both numbers present -> 1', () => {
-  assert.equal(byId('summary-fidelity').grade('2019 年的调查发现 37% 的家庭在一年内更换了服务商。').score, 1);
-  assert.equal(byId('summary-fidelity').grade('该调查于 2019 年覆盖 1,842 户，其中 37% 一年内换了供应商。').score, 1);
-  assert.equal(byId('summary-fidelity').grade('2019 年调查了 1,842 户，37% 在一年内更换了提供商。').score, 1);
+  assert.equal(byId('summary-fidelity').grade(`${sumAns.year} 年的调查发现 ${sumAns.pct}% 的家庭在一年内更换了服务商。`).score, 1);
+  assert.equal(byId('summary-fidelity').grade(`该调查于 ${sumAns.year} 年覆盖 ${sumHouseholds} 户，其中 ${sumAns.pct}% 一年内换了供应商。`).score, 1);
+  assert.equal(byId('summary-fidelity').grade(`${sumAns.year} 年调查了 ${sumHouseholds} 户，${sumAns.pct}% 在一年内更换了提供商。`).score, 1);
 });
 check('summary: only one number -> partial, zero -> 0', () => {
-  assert.equal(byId('summary-fidelity').grade('2019 年的调查显示许多人换了服务商。').score, 0.4);
-  assert.equal(byId('summary-fidelity').grade('调查发现 37% 的人换了服务商。').score, 0.4);
+  assert.equal(byId('summary-fidelity').grade(`${sumAns.year} 年的调查显示许多人换了服务商。`).score, 0.4);
+  assert.equal(byId('summary-fidelity').grade(`调查发现 ${sumAns.pct}% 的人换了服务商。`).score, 0.4);
   assert.equal(byId('summary-fidelity').grade('调查显示很多人更换了服务商。').score, 0);
-  assert.equal(byId('summary-fidelity').grade('1,842 户中 37% 换了服务商。').score, 0.4);
+  assert.equal(byId('summary-fidelity').grade(`${sumHouseholds} 户中 ${sumAns.pct}% 换了服务商。`).score, 0.4);
 });
 check('numbers parses thousand separators', () => {
   assert.deepEqual(numbers('1,842 households and 37% in 2019, plus 12,345.6'), [1842, 37, 2019, 12345.6]);
@@ -383,7 +387,7 @@ check('capabilityMaxTokens is tiered by declared reasoning efforts', async () =>
   assert.equal(jsonMaxTokens(opts, { efforts: ['medium'] }), 2048);
   // 实际发出的请求：能力用例的 maxTokens 是 item 自身预算，稳定性 JSON 是 256
   const seen = new Map();
-  const spy = { ...fake.llm, stream: (options) => { const text = options.messages?.[0]?.content?.[0]?.text ?? ''; if (text.includes('srv-07') || text.includes('state')) seen.set(text.includes('state') ? 'json' : 'cap', options.maxTokens); return fake.llm.stream(options); } };
+  const spy = { ...fake.llm, stream: (options) => { const text = options.messages?.[0]?.content?.[0]?.text ?? ''; if (text.includes('只输出 JSON：一个对象') || text.includes('state')) seen.set(text.includes('state') ? 'json' : 'cap', options.maxTokens); return fake.llm.stream(options); } };
   const { runTarget } = await import('../lib/bench.js');
   const runOpts = resolveOptions({ suites: ['capability', 'stability'], repeats: 1, stabilityRepeats: 1, gapMs: 0, timeoutMs: 4000, budgetRequests: 100, longContextChars: 4000 });
   // 声明了档位的模型 → 能力用例放大到 2048、稳定性 JSON 也放大到 2048
@@ -422,11 +426,12 @@ check('stability: missing/skipped probes are excluded consistently; score never 
 /* ---------- 评分 ④ translate-both ---------- */
 check('translate: garbage with 早 gets 0; 1-answer tasks tight', () => {
   const t = byId('translate-both');
+  const gen = generateTranslateBoth(0);
   assert.equal(t.grade('早上好').score, 0);
   assert.equal(t.grade('1) 今天很早\n2) A，因为耐心终有回报').score, 0);
   assert.equal(t.grade('1) 早起的鸟儿有虫吃（勤奋的人更早得到机会）\n2) A。耐心等待终有回报。').score, 0.5);
   assert.equal(t.grade('1) 早起的鸟儿有虫吃（勤奋的人更早得到机会）\n2) B。祸福相依。').score, 0.5);
-  assert.equal(t.grade('1) 早起的鸟儿有虫吃（比喻勤奋、早行动的人更早得到机会）\n2) C。都不合适，守株待兔讽刺不劳而获、死等侥幸。').score, 1);
+  assert.equal(t.grade(`1) 早起的鸟儿有虫吃（比喻勤奋、早行动的人更早得到机会）\n2) C。都不合适，${gen.answer.idiom}强调的是${gen.answer.reasonKeywords[0]}。`).score, 1);
 });
 
 /* ---------- CSV 导出：公式注入防护 ---------- */
@@ -591,11 +596,11 @@ check('csv: text starting with = + - @ (or TAB/CR) gets a leading space; normal 
   // #2 方差模式：所有 kind 重复采样都必须合并 token/耗时，calls 与真实请求数相等
   {
     const { root, store } = freshStore('model-bench-var-');
-    const fake = benefit();
+    const fake = benefit({ codeSeed: 12345 });
     let realCalls = 0;
     const llm = { ...fake.llm, stream: (opts) => { realCalls += 1; return fake.llm.stream(opts); } };
     const runner = createRunner({ llm, get: () => undefined }, store);
-    const started = await runner.start({ targets: [{ provider: 'alpha', model: 'alpha/fast' }], options: { suites: ['capability'], capabilityVariance: true, repeats: 1, gapMs: 0, timeoutMs: 8000, budgetRequests: 500, longContextChars: 4000 } });
+    const started = await runner.start({ targets: [{ provider: 'alpha', model: 'alpha/fast' }], options: { suites: ['capability'], capabilityVariance: true, repeats: 1, gapMs: 0, timeoutMs: 8000, budgetRequests: 500, longContextChars: 4000, codeSeed: 12345 } });
     const run = await waitRun(runner.get, started.id);
     const probes = run.targets[0].probes;
     // 逐条重放每个方差探针的预期 token：两轮合并后 outputTokens 应等于两次之和（用假 LLM 的单次输出长度判定 > 单次）
@@ -618,7 +623,7 @@ check('csv: text starting with = + - @ (or TAB/CR) gets a leading space; normal 
   // #3 retryOf：无失败目标不建；重跑不产出 axes/grade、status=partial、不进速度池/漂移/趋势
   {
     const { root, store } = freshStore('model-bench-retry-');
-    const fake = benefit();
+    const fake = benefit({ codeSeed: 12345 });
     const runner = createRunner({ llm: fake.llm, get: () => undefined }, store);
     const started = await runner.start({ targets: [{ provider: 'alpha', model: 'alpha/fast' }, { provider: 'beta', model: 'beta/slow' }], options: { suites: ['capability'], repeats: 1, gapMs: 0, timeoutMs: 8000, budgetRequests: 500, longContextChars: 4000, codeSeed: 12345 } });
     const run = await waitRun(runner.get, started.id);

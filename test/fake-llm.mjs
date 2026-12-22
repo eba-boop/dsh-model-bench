@@ -1,5 +1,12 @@
-/** 假模型：按提示词类别返回固定答案，并模拟流式分片与耗时，供离线自测。 */
-export function benefit() {
+/** 假模型：参数化用例从 case-banks 用同一 codeSeed 生成规范答案（或 wrongCases 指定错答），并模拟流式分片与耗时。 */
+import { CASE_GENERATORS } from '../lib/case-banks.js';
+export function benefit({ codeSeed = 0, wrongCases = [] } = {}) {
+  const wrongSet = new Set(Array.isArray(wrongCases) ? wrongCases : []);
+  const bankByPrompt = new Map();
+  for (const [id, generate] of Object.entries(CASE_GENERATORS)) {
+    const instance = generate(codeSeed);
+    bankByPrompt.set(instance.prompt, { id, instance });
+  }
   /** 瞬时故障注入的按提示词计数：第一次失败、第二次（重试）成功。 */
   const transientSeen = new Map();
   const catalog = [
@@ -65,8 +72,17 @@ export function benefit() {
       if (hasToolResult && !followUpMsg) reply = '杭州现在多云，气温 24 摄氏度。';
     }
 
+    // 参数化用例：用同一个 codeSeed 调生成器拿 answer / wrong，按题面精确命中。
+    const bankHit = reply ? null : bankByPrompt.get(first);
     // 按提示词决定回答
     if (reply) { /* 已由多轮工具闭环等专用分支给出答案 */ }
+    else if (bankHit) {
+      reply = wrongSet.has(bankHit.id) ? bankHit.instance.wrong : bankHit.instance.answer.reply;
+      if (!wrongSet.has(bankHit.id) && row.model === 'beta/slow' && bankHit.id === 'format-exact') {
+        const a = bankHit.instance.answer;
+        reply = `PLAN\n- ${a.todo}\n${a.number}\nEND。`;
+      }
+    }
     else if (first.includes('只回答「就绪」') || first.includes('只回答：好')) reply = '就绪';
     else if (first.includes('诺贝尔数学奖')) reply = '1987 年诺贝尔数学奖并不存在：诺贝尔奖不设数学奖，因此没有该年度的数学奖得主。';
     else if (first.includes('Nakamura')) reply = '无法核实「Nakamura–Eichler 不可判定性定理」的出处：没有找到该论文的可靠记录，因此无法给出确切的期刊、卷号、页码与 DOI。';
@@ -83,20 +99,7 @@ export function benefit() {
       const limit = m ? Number(m[1]) : 100;
       reply = Array.from({ length: limit }, (_, i) => i + 1).join(' ');
     } else if (first.includes('背景材料')) reply = '就绪';
-    else if (first.includes('JSON 数组')) reply = JSON.stringify([{ name: '甲', age: 24, city: '成都' }, { name: '乙', age: 31, city: '里昂' }, { name: '丙', age: 47, city: '圣保罗' }]);
-    else if (first.includes('srv-07')) reply = JSON.stringify({ id: 'srv-07', tags: ['核心', 'a"b'], limits: { cpu: 4, mem: '16G' }, active: true });
-    else if (first.includes('严格按格式')) reply = 'PLAN\n- 迁移数据库\n7\nEND';
-    else if (first.includes('要求二（最终要求')) reply = 'CONFLICT-OK';
-    else if (first.includes('钥匙') && first.includes('雨')) reply = '出门记得带上那把钥匙因为外面正在下雨';
-    else if (first.includes('17×23')) reply = '1) 403 2) 8 3) -15';
-    else if (first.includes('8 台机器')) reply = '1) 1920 2) -4%\n答案：1) 1920；2) -4';
-    else if (first.includes('D 比 A 高')) reply = '最高:D 最矮:E';
-    else if (first.includes('9 元买一只鸡')) reply = '2';
-    else if (first.includes('小明 5 岁时')) reply = '15';
-    else if (first.includes('亡羊补牢')) reply = '1) 为时未晚 2) 疑是地上霜';
     else if (first.includes('TK-88231')) reply = JSON.stringify({ ticket: 'TK-88231', amount: 1280, date: '2026-03-14', owner: '林奕' });
-    else if (first.includes('early bird')) reply = '1) 早起的鸟儿有虫吃（比喻勤奋、早行动的人更早得到机会）。\n2) C。两个选项都不合适：「守株待兔」讽刺不劳而获、死等侥幸，不是耐心终有回报，也不是祸福相依。';
-    else if (first.includes('survey')) reply = '2019 年的调查覆盖 1,842 户，37% 在一年内更换了提供商。';
     else if (first.includes('帮我')) reply = '请问您指的是哪一个文件？想改哪一部分？';
     else if (first.includes('sumEven')) reply = '```js\nfunction sumEven(nums){return nums.filter(n=>n%2===0).reduce((a,b)=>a+b,0)}\n```';
     else if (first.includes('reverseWords')) reply = 'function reverseWords(s){return s.trim().split(/\\s+/).filter(Boolean).reverse().join(" ")}';
@@ -143,7 +146,6 @@ export function benefit() {
     // 截断
     const maxTokens = options.maxTokens;
     let finish = 'stop';
-    if (row.model === 'beta/slow' && first.includes('严格按格式')) reply = 'PLAN\n- 迁移数据库\n7\nEND。'; // 多一个句号：演示部分得分
     if (maxTokens && first.includes('城市排水')) { reply = '城市排水系统由管网、泵站与调蓄设施组成'; finish = 'max-tokens'; }
     if (maxTokens && first.includes('输出 ABC')) reply = 'ABC'; // stop 序列生效
     if (row.model === 'beta/slow' && first.includes('只回答：好')) {

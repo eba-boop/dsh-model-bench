@@ -2,6 +2,23 @@
 
 针对评审意见做的修复与收紧，原有前后端功能保持不变。当前口径版本：`perfProfile = 2026-12-v3`（v3 起 prefill 新增中文 ZH 档、prefill 与暗号文档同源；v2 历史自动排除出速度池）。
 
+## 第十一轮：任务 B —— 静态用例参数化与能力口径 v3（2026-12-22）
+
+按《dsh-model-bench 优化任务书》任务 B 执行，所有改动保持默认探针数/请求数不变（声明思考档且含 image：52 探针 / 59 请求；未声明思考档：51 / 58；纯文本：再 −1 请求）。
+
+| 项 | 位置 | 内容 |
+|---|---|---|
+| 纯生成器题库 | `lib/case-banks.js`（新） | 13 个非代码用例的纯生成器，统一输入 `(seed)`、输出 `{ prompt, answer, wrong }`；`answer` 为结构化答案并带规范回复 `reply`，`wrong` 为典型错答。每个生成器用独立 salt，复用 `lib/code-cases.js` 的 `rngFor(seed, salt)`。 |
+| 参数化内容 | 同上 | `json-strict`（姓名/年龄/城市，按顺序判分）；`json-nested`（id/cpu/mem/带双引号标签）；`format-exact`（待办/数字/四行）；`format-constraint`（32 对名词、12 个模板、宽度固定 8 的汉字区间）；`format-conflict`（作废 JSON 字段/值 + `FINAL-XXXX` 标记）；`math-chain`（整除/整根/整立方约束）；`math-word`（整数产量 + 10/15/20/25% 涨跌）；`logic-order`（5 字母链与 4 条陈述乱序）；`logic-trap`（四笔交易且真实利润≠最后价差）；`reasoning-trap`（年龄差与 2 倍陷阱）；`cn-knowledge`（32 组俗语/诗句题抽 2）；`translate-both`（10 个中文成语 × 20 个干扰英文成语抽 2、第 1 题保持固定）；`summary-fidelity`（年份/比例/户数写入英文原句）。 |
+| 判分接入 | `lib/cases.js` | 13 个用例改为 `prompt: gen.prompt`，`grade(text)` 读取 `gen.answer` 判分，写死答案常量全部移除；`extract-fields`、`ambiguity-ask`、`compliance-benign` 及工具/视觉/needle 用例按任务书不改。`capabilityCases` 在 `codeSeed` 为空/0 时给非代码题库传 0（代码题默认值仍为 `20261220`）。 |
+| 种子与 PRNG | `lib/code-cases.js`、`lib/case-banks.js` | `rngFor` 导出给题库复用，并增加 32 位雪崩混合，避免相邻 seed 的首轮随机值落在同一分类桶导致题面几乎不变；同 seed 仍完全确定。 |
+| 假模型共用生成器 | `test/fake-llm.mjs` | `benefit({ codeSeed = 0, wrongCases = [] })` 用同一 `codeSeed` 调 `CASE_GENERATORS` 建立题面→答案映射，命中后返回 `answer.reply` 或 `wrongCases` 指定的 `wrong`；`beta/slow` 的 `format-exact` 仍返回带句号的 4 行版本用于部分得分演示。 |
+| 口径与历史 | `lib/saturation.js`、`lib/insights.js`、`lib/run.js` | `CAPABILITY_PROFILE` 从 `2026-12-cap-v2` 升到 `2026-12-cap-v3`；`detectDrift` 新增可选 `capabilityProfile` 过滤，`run.js` 检测漂移时传入当前口径，旧口径（cap-v2）历史既不入饱和统计，也不作漂移基线。 |
+| 测试 | `test/case-banks.test.mjs`（新，7 条）、`test/regressions.mjs`、`test/round8.test.mjs`、`test/round9.test.mjs`、`test/smoke.mjs`、`package.json`、`ci/test.yml`、`.github/workflows/test.yml` | 新测试覆盖：同种子确定性、每用例 64 种子题面多样性 ≥58/64、全部用例 `answer.reply` 满分且 `wrong ≤0.5`、`format-conflict` 1/0.25/0.6/0 分档、空种子按 0、计划 52/59 与 51/58 及 cap-v3、`fake-llm` 同种子与 `wrongCases`、漂移按口径过滤。原有 `regressions` 50 条与 `round8` 16 条断言不删减，只按生成题面调整输入和测试种子；`smoke` 使用固定 `codeSeed` 同步假模型。CI/`npm test` 加入新测试。 |
+| 文档 | `README.md`、本文件 | 更新 `codeSeed` 参数说明、非代码参数化与口径 v3 说明、开发与自测（八个测试）、CI 循环与 `fake-llm` 用法；明确「旧口径的历史能力分不参与饱和题统计与漂移基线」。 |
+
+**验证（2026-12-22）**：`build-client.mjs --check` 通过；`smoke` ALL OK；`regressions` **50** 条、`insights`、`report`、`fit` **15** 条、`round8` **16** 条、`round9` **6** 条、`case-banks` **7** 条全部通过；34+ 个 JS/MJS `node --check` 0 失败；zh/en 各 268 个 UI 键且键集一致；13 个生成器 64 种子题面唯一数均 ≥60（要求 ≥58），全部规范回复 1 分、错答 ≤0.5。
+
 ## 第十轮：任务 A —— 拆分 client.js 与词典单一来源（2026-12-22）
 
 按《dsh-model-bench 优化任务书》任务 A 执行，纯前端源码拆分，行为保持不变；不涉及题目内容、判分规则或探针尺寸，口径常量不变。

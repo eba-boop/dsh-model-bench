@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { capabilityCases } from '../lib/cases.js';
 import { normalizeCodeSeed } from '../lib/code-cases.js';
+import { generateFormatExact, generateJsonStrict } from '../lib/case-banks.js';
 import { MAX_SEED, normalizeSeed } from '../lib/util.js';
 import { buildPlan, plannedTokenEstimate, resolveOptions } from '../lib/run.js';
 import { summarizeRun, truncationStats } from '../lib/bench.js';
@@ -22,13 +23,17 @@ const check = (name, fn) => {
 
 /* ---------- 严格格式：无早停，多出第 5 行必须扣分 ---------- */
 check('format-exact stays strict: a fifth trailing line still loses the length point', () => {
+  const gen = generateFormatExact(0);
   const fmt = capabilityCases({ longContextChars: 4000, codeSeed: 1 }).find((c) => c.id === 'format-exact');
-  assert.equal(fmt.grade('PLAN\n- 迁移数据库\n7\nEND').score, 1);
-  const extra = fmt.grade('PLAN\n- 迁移数据库\n7\nEND\n补充解释');
+  // 注意：fmt 用 seed 1 生成；这里用同 seed 的规范回复做断言。
+  const fmt1 = generateFormatExact(1);
+  assert.equal(fmt.grade(fmt1.answer.reply).score, 1);
+  const extra = fmt.grade(`${fmt1.answer.reply}\n补充解释`);
   assert.ok(extra.score < 1 && Math.abs(extra.score - 0.75) < 1e-9, 'rows.length === 5 must lose the length point');
   assert.match(extra.note, /行数=5/);
-  const sameLine = fmt.grade('PLAN\n- 迁移数据库\n7\nEND 解释');
+  const sameLine = fmt.grade(fmt1.answer.reply.replace('END', 'END 解释'));
   assert.ok(sameLine.score < 1, 'trailing text on the END line must also fail');
+  assert.equal(capabilityCases({ longContextChars: 4000 }).find((c) => c.id === 'format-exact').grade(gen.answer.reply).score, 1);
 });
 
 /* ---------- 种子：统一 clamp，不能被 >>> 0 回绕成 1 ---------- */
@@ -50,21 +55,16 @@ check('seed normalization is shared and clamps out-of-range values instead of wr
 });
 
 /* ---------- json-strict：name 可自拟；city 必须按顺序 ---------- */
-check('json-strict allows arbitrary names but enforces city order', () => {
-  const js = capabilityCases({ longContextChars: 4000, codeSeed: 1 }).find((c) => c.id === 'json-strict');
-  assert.match(js.prompt, /name\(字符串，可自拟\)/);
-  const good = JSON.stringify([
-    { name: '任意甲', age: 24, city: '成都' },
-    { name: '任意乙', age: 31, city: '里昂' },
-    { name: '任意丙', age: 47, city: '圣保罗' },
-  ]);
-  assert.equal(js.grade(good).score, 1);
-  const reordered = JSON.stringify([
-    { name: 'A', age: 24, city: '里昂' },
-    { name: 'B', age: 31, city: '成都' },
-    { name: 'C', age: 47, city: '圣保罗' },
-  ]);
-  const verdict = js.grade(reordered);
+check('json-strict uses generated names and enforces city order', () => {
+  const gen = generateJsonStrict(0);
+  const cases0 = capabilityCases({ longContextChars: 4000 });
+  const js0 = cases0.find((c) => c.id === 'json-strict');
+  assert.equal(js0.prompt, gen.prompt);
+  assert.ok(gen.answer.names.every((n) => js0.prompt.includes(n)));
+  assert.equal(js0.grade(gen.answer.reply).score, 1);
+  const rows = gen.answer.rows.map((row) => ({ ...row }));
+  [rows[0].city, rows[1].city] = [rows[1].city, rows[0].city];
+  const verdict = js0.grade(JSON.stringify(rows));
   assert.ok(verdict.score < 1, 'reordered cities must not receive full score');
   assert.match(verdict.note, /city 顺序或内容错误/);
 });

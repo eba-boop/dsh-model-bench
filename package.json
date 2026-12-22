@@ -50,6 +50,6 @@
   },
   "scripts": {
     "build:client": "node scripts/build-client.mjs",
-    "test": "node scripts/build-client.mjs --check && node test/smoke.mjs && node test/regressions.mjs && node test/insights.test.mjs && node test/report.test.mjs && node test/fit.test.mjs && node test/round8.test.mjs && node test/round9.test.mjs"
+    "test": "node scripts/build-client.mjs --check && node test/smoke.mjs && node test/regressions.mjs && node test/insights.test.mjs && node test/report.test.mjs && node test/fit.test.mjs && node test/round8.test.mjs && node test/round9.test.mjs && node test/case-banks.test.mjs"
   }
 }

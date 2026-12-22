@@ -58,7 +58,7 @@
 | `capabilityMaxTokens` | 2048 | 256–16384，**仅在模型声明了思考档（`efforts` 非空）时生效**的上限：能力用例取 `max(用例自身 maxTokens, 该值)`、JSON 重复探针取该值（≥256）；未声明思考档的模型用各用例自身的 `maxTokens`（200–500，hard 的 `code-lru` 为 800）与 JSON 的 256，避免对不会推理的模型无谓放大预算（页面参数区可调） |
 | `vision` | true | 是否发送视觉探针 |
 | `parallelTargets` | 1 | 1–3，同时评测几个目标（并发会让速度数据互相干扰，建议保持 1；页面参数区可调） |
-| `codeSeed` | 每轮随机 | 1–2^32−1，代码用例的断言种子：同一 `codeSeed` 复现同一套断言（默认值 `20261220` 仅在显式不传时由直接调用 `capabilityCases` 使用）；`run` 启动时若未指定则随机生成并写入 `run.options.codeSeed`，便于事后复跑或排查。归一化统一用 `normalizeSeed`：超界值钳制到 2^32−1，不再用 `>>> 0` 回绕。页面参数区有输入框，填 `0` 或留空表示每轮随机。 |
+| `codeSeed` | 每轮随机 | 1–2^32−1，能力用例的种子：非代码参数化题面与代码断言都由它决定，同一 `codeSeed` 复现同一套题面与断言；`capabilityCases` 未传或传 0 时，非代码题按种子 0 生成，代码断言沿用默认值 `20261220`；`run` 启动时若未指定则随机生成并写入 `run.options.codeSeed`，便于事后复跑或排查。归一化统一用 `normalizeSeed`：超界值钳制到 2^32−1，不再用 `>>> 0` 回绕。页面参数区有输入框，填 `0` 或留空表示每轮随机。 |
 | `retry` | 1 | 0–2，瞬时错误（429 / 5xx / 网络抖动 / socket hang up）自动重试次数；超时、取消、校验类错误不重试。界面「参数」区与 `model_bench` 工具均已暴露。 |
 | `capabilityVariance` | false | 能力分方差模式：`weight ≥ 2` 的头部用例重复取 2 次（`score` 取均值，另带 `scores` / `spread` / `scoreRange`，`capability.variance` 汇总）。界面「参数」区与 `model_bench` 工具均已暴露。 |
 
@@ -91,6 +91,10 @@
 | `code-trace` | mid | 读代码预测输出：`var` 闭包 / 箭头 `this` / 隐式转换与默认排序 | 3 小题（每行一题，`1)` `2)` `3)` 开头），输出只有几到几十字符；按 `normAnswer` 去空白/引号/markdown 星号、容忍中文逗号与空格差异后**整题相等**才计分，每题 1/3 |
 
 **防背诵（参数化断言）**：所有沙箱断言都由 `codeSeed` 经 PRNG 生成（`rngFor(seed, salt)`，每个用例独立 salt），每轮 `run` 默认随机 32 位种子并写入 `run.options.codeSeed`，同一 run 内 plan 与 run 用同一个种子；显式传 `codeSeed` 可复现。已有题型（sumEven/reverseWords/sumSquares/top2）的断言全部随机化，固定硬编码答案（如 `return 18`）对 6 组断言最多蒙对 1 组。回归测试用「参考实现 4 个种子全部通过 + 硬编码常数 ≤1/6 + 原 bug 必失败」三重验证。
+
+**非代码题也参数化（`lib/case-banks.js`）**：`json-strict`、`json-nested`、`format-exact`、`format-constraint`、`format-conflict`、`math-chain`、`math-word`、`logic-order`、`logic-trap`、`reasoning-trap`、`cn-knowledge`、`translate-both`、`summary-fidelity` 共 13 个用例由纯生成器 `(seed) => { prompt, answer, wrong }` 生成；`answer` 为结构化正确答案（含规范回复 `reply`），`wrong` 为典型错答。`capabilityCases({ codeSeed })` 把种子同时传给非代码题库与代码题；未传/传 0 时非代码题按 0 生成。判分读取生成器答案，`test/fake-llm.mjs` 用同一个 `codeSeed` 调同一批生成器（支持 `benefit({ codeSeed, wrongCases })`），因此题面、判分与假模型三处不会漂移。所有 13 个生成器在 64 个种子上均满足题面重复率 < 10%，规范回复满分、错答 ≤ 0.5。
+
+> 口径：能力题面参数化属于判分口径变更，`CAPABILITY_PROFILE` 从 `2026-12-cap-v2` 升到 `2026-12-cap-v3`。旧口径历史能力分不参与饱和题统计，也不作为漂移基线；`detectDrift(..., { capabilityProfile })` 已支持按该口径过滤。
 
 **难度标注**：计划项与探针上带 `difficulty: easy|mid|hard`（`lib/suites/capability.js` 的 `plan`/`run`），不影响加权（仍按各题 `weight`）。hard 题给 2–2.5 权重，`code-lru` 自身 `maxTokens` 为 800（未声明思考档时也保留）。性能断言与功能断言分两次沙箱调用（`perfTestTotal=2`）：功能 7/7 + 性能 2/2 通过 = 9/9；功能全过但性能只过 1 条（功能对、扫描超限或超时）= 8/9（防止用线性数组蒙混过关）；语法错误/无代码仍是 0 分。
 
@@ -207,7 +211,7 @@
 
 ### 1. 饱和题识别与权重自适应（`lib/saturation.js`）
 
-- 每条已完成 run 的 `target.capability.caseStats` 记录每道能力题的**逐次采样分数**（只含 `id/group/scores`，不含模型输出），并随 run 与索引摘要落盘；`run.capabilityProfile`（当前 `2026-12-cap-v2`）是能力用例口径版本，新增/修改用例时递增，旧口径记录不参与统计。
+- 每条已完成 run 的 `target.capability.caseStats` 记录每道能力题的**逐次采样分数**（只含 `id/group/scores`，不含模型输出），并随 run 与索引摘要落盘；`run.capabilityProfile`（当前 `2026-12-cap-v3`）是能力用例口径版本，新增/修改用例时递增，旧口径记录不参与饱和题统计与漂移基线。
 - 统计口径：只计入 `status==='done'`、非 `retryOf`、`capabilityProfile` 相同的历史 run；按题累计采样（方差/自动采样的一条探针带 `scores`，按原始多次采样计）。**饱和题** = 样本数 ≥ 8 且满分率 ≥ 90% 且采样方差 ≤ 0.02；**近满分题** = 样本数 ≥ 8 且满分率 ≥ 80%（且未到饱和）。
 - 权重调整：饱和题权重 ×0.5（不低于 0.5），释放出的权重按基础权重比例全部挪给**组合题**（`tool-loop`、`tool-loop-revise`、`code-compose-csv`、`needle-3`）与 **hard 题**（`difficulty==='hard'`）；最后一个接收方吃掉舍入残差，权重总和严格守恒（回归断言到 1e-6）。没有满足条件的优先题时权重不变。
 - 自动采样：满分率 ≥ 80% 的近满分题即使 `capabilityVariance=false` 也自动取 2 次（`capability.variance`、探针 `scores`/`spread` 与 `autoSampled:true`），饱和题本身不再自动采样（已长期满分，再采样只浪费请求）。自动采样不改变探针数，只增加对应请求数。
@@ -239,7 +243,7 @@
 
 ```
 npm run build:client              # 从 client/src 与 locale 生成 05-dict.js 和根目录 client.js
-npm test                          # 先跑 build:client --check，再依次跑下面七个
+npm test                          # 先跑 build:client --check，再依次跑下面八个
 node test/smoke.mjs               # 完整引擎冒烟（假 LLM，离线）
 node test/regressions.mjs         # 50 条回归断言（超时/中位数/burst/vm/判分/历史池/计划即清单/新指标/语料/预算分级/代码能力 10 题与参数化断言 + 本轮 14 条修复断言：方差合并、retryOf、工具 detail、沙箱守卫/微任务、cancel 跳过、整轮预算、并发上限、预取消、速度池窗口、中断回收）
 node test/insights.test.mjs       # insights 纯函数：targetHistory / compareTargets / detectDrift
@@ -247,13 +251,14 @@ node test/report.test.mjs         # report 纯函数：toMarkdown / toHtml / esc
 node test/fit.test.mjs            # 任务适配推荐：映射表维度 id 真实性 / 适配分与缺席归一 / 强项短板 / 排名公式与固定 run 排序稳定性 / attachFit
 node test/round8.test.mjs         # 第八轮 16 条：Wilson/mean 区间、饱和题识别与权重守恒/自动采样、能力 caseStats、视觉按模态跳过、冷启动同轮成对比较、速度池 key、3 道新题判分、客户端词典兜底
 node test/round9.test.mjs         # 第九轮 6 条：format-exact 多行仍扣分、种子统一 clamp、json-strict 城市顺序/name 自拟、计划 token 估算、非预期截断统计与报告、stability.js 无 BOM
+node test/case-banks.test.mjs     # 任务 B 7 条：13 个生成器确定性/64 种子题面多样性、answer 满分与 wrong<=0.5、format-conflict 分档、空种子按 0、计划数不变、fake-llm wrongCases、漂移按 cap-v3 过滤
 ```
 
-`smoke.mjs` 用 `test/fake-llm.mjs` 的假 LLM（无网络）跑完整引擎：目录解析、计时、全部能力判分、代码沙箱、落盘、CSV、运行中取消。`regressions.mjs` 针对评审问题逐条断言：超时判定、偶数样本中位数、burst 计数与预算、vm 纵深防御、summary/translate 判分、综合分跨运行一致性、稳定性缺失语义、计划即清单（`buildPlan` 派生与执行逐项一致、套件已拆分）、ITL/TTFT 抖动/思考占比/缓存复用率、语料前缀与 needle 同源、输出预算按是否声明思考档分级。`insights.test.mjs` 与 `report.test.mjs` 分别覆盖历史趋势/对比/漂移的边界输入，以及 Markdown/HTML 报告的结构、转义与不泄漏模型输出全文。`fit.test.mjs` 有 **15 条**：映射表结构、每个维度 id 都存在于真实 `capabilityScore().groups` 与 `targetMetrics()` 字段（以代码为准）、适配分公式与缺席归一、历史百分位与样本不足缺轴、强项/短板并列规则、固定 run 数据下排名顺序稳定（正反输入一致）、`summarizeRun` 与 `attachFit` 集成。`round8.test.mjs` 有 **16 条**：Wilson 区间与 meanInterval、稳定性 confidence 字段、饱和题识别（阈值/旧口径排除/近满分自动采样/权重守恒与挪给组合题与 hard 题）、`capabilityScore` 的 `caseStats`、自动采样与视觉跳过后的计划请求数、执行器自动采样 scores/spread 与视觉 0 请求、冷启动同轮成对比较与历史池优先、速度池 key 隔离 `reported` 与默认档语义、`format-conflict`/`tool-loop-revise`（4 轮闭环与分段判分）/`code-boundary-tags` 判分、LRU 的 O(1) 确定性扫描计数（Map 通过 2/2、数组实现必失败）、端到端「历史饱和统计 → 权重调整 → 写回摘要 → 下一轮累计」、客户端 `locale.register` 抛错且 `/settings` 离线时 `t()` 仍返回中文不露键名。`round9.test.mjs` 有 **6 条**：`format-exact` 多出第 5 行只拿 0.75、种子钳制到 `MAX_SEED` 且 `2**32+1` 不回落为 1、`json-strict` 允许自拟 name 但拒绝错序 city、`plannedTokenEstimate` 与计划项同源并正确跳过纯文本视觉探针、`truncationStats` 排除稳定性 `truncate` 与 skipped 且 `summarizeRun` 汇总进摘要/报告、`stability.js` 无 BOM。七个测试都用 `DSH_MODEL_BENCH_ROOT` 或纯函数夹具，不触碰真实 profile。
+`smoke.mjs` 用 `test/fake-llm.mjs` 的假 LLM（无网络）跑完整引擎：目录解析、计时、全部能力判分、代码沙箱、落盘、CSV、运行中取消。`regressions.mjs` 针对评审问题逐条断言：超时判定、偶数样本中位数、burst 计数与预算、vm 纵深防御、summary/translate 判分、综合分跨运行一致性、稳定性缺失语义、计划即清单（`buildPlan` 派生与执行逐项一致、套件已拆分）、ITL/TTFT 抖动/思考占比/缓存复用率、语料前缀与 needle 同源、输出预算按是否声明思考档分级。`insights.test.mjs` 与 `report.test.mjs` 分别覆盖历史趋势/对比/漂移的边界输入，以及 Markdown/HTML 报告的结构、转义与不泄漏模型输出全文。`fit.test.mjs` 有 **15 条**：映射表结构、每个维度 id 都存在于真实 `capabilityScore().groups` 与 `targetMetrics()` 字段（以代码为准）、适配分公式与缺席归一、历史百分位与样本不足缺轴、强项/短板并列规则、固定 run 数据下排名顺序稳定（正反输入一致）、`summarizeRun` 与 `attachFit` 集成。`round8.test.mjs` 有 **16 条**：Wilson 区间与 meanInterval、稳定性 confidence 字段、饱和题识别（阈值/旧口径排除/近满分自动采样/权重守恒与挪给组合题与 hard 题）、`capabilityScore` 的 `caseStats`、自动采样与视觉跳过后的计划请求数、执行器自动采样 scores/spread 与视觉 0 请求、冷启动同轮成对比较与历史池优先、速度池 key 隔离 `reported` 与默认档语义、`format-conflict`/`tool-loop-revise`（4 轮闭环与分段判分）/`code-boundary-tags` 判分、LRU 的 O(1) 确定性扫描计数（Map 通过 2/2、数组实现必失败）、端到端「历史饱和统计 → 权重调整 → 写回摘要 → 下一轮累计」、客户端 `locale.register` 抛错且 `/settings` 离线时 `t()` 仍返回中文不露键名。`round9.test.mjs` 有 **6 条**：`format-exact` 多出第 5 行只拿 0.75、种子钳制到 `MAX_SEED` 且 `2**32+1` 不回落为 1、`json-strict` 使用生成姓名并拒绝错序 city、`plannedTokenEstimate` 与计划项同源并正确跳过纯文本视觉探针、`truncationStats` 排除稳定性 `truncate` 与 skipped 且 `summarizeRun` 汇总进摘要/报告、`stability.js` 无 BOM。`case-banks.test.mjs` 有 **7 条**：13 个生成器同种子确定性、64 种子题面多样性 ≥90%、`answer.reply` 满分且 `wrong` ≤0.5、`format-conflict` 分档、空种子按 0 生成、默认计划 52/59 与 51/58 及 `cap-v3`、`fake-llm` 同种子与 `wrongCases`、`detectDrift` 按 `capabilityProfile` 过滤。八个测试都用 `DSH_MODEL_BENCH_ROOT` 或纯函数夹具，不触碰真实 profile。
 
 ### 持续集成（GitHub Actions）
 
-- 工作流模板在 `ci/test.yml`（与测试一起版本管理），内容是：`actions/checkout` → `actions/setup-node@v4`（Node 22）→ 语法检查 `node --check index.js client.js lib/*.js lib/suites/*.js scripts/*.mjs test/*.mjs` → `node scripts/build-client.mjs --check` → 校验 `package.json` 与 `locale/*.json` 是合法 JSON → 循环跑 `test/smoke.mjs`、`test/regressions.mjs`、`test/insights.test.mjs`、`test/report.test.mjs`、`test/fit.test.mjs`、`test/round8.test.mjs`、`test/round9.test.mjs`。**全部离线**：不调用真实模型、不需要任何密钥，插件本身零运行时依赖，所以没有 `npm install` 步骤；`permissions: contents: read`。
+- 工作流模板在 `ci/test.yml`（与测试一起版本管理），内容是：`actions/checkout` → `actions/setup-node@v4`（Node 22）→ 语法检查 `node --check index.js client.js lib/*.js lib/suites/*.js scripts/*.mjs test/*.mjs` → `node scripts/build-client.mjs --check` → 校验 `package.json` 与 `locale/*.json` 是合法 JSON → 循环跑 `test/smoke.mjs`、`test/regressions.mjs`、`test/insights.test.mjs`、`test/report.test.mjs`、`test/fit.test.mjs`、`test/round8.test.mjs`、`test/round9.test.mjs`、`test/case-banks.test.mjs`。**全部离线**：不调用真实模型、不需要任何密钥，插件本身零运行时依赖，所以没有 `npm install` 步骤；`permissions: contents: read`。
 - **启用方法**（需要一次带 `workflow` 权限的推送）：`node ci/install-workflow.mjs --push` 或 `pwsh ./ci/install-workflow.ps1 -Push`，等价于把 `ci/test.yml` 复制到 `.github/workflows/test.yml` 再提交推送。不带 `--push` 只复制到工作区。
 - **本地已安装**：2026-12-21 已运行 `node ci/install-workflow.mjs`，把更新后的脚本循环复制到 `.github/workflows/test.yml`；2026-12-22 本地优化后同步加入 `test/round9.test.mjs`（本工作区无 git，未提交推送；GitHub 仓库侧仍需用 `git` 提交 `.github/workflows/test.yml` 才会触发 Actions）。
 - 为什么没直接放在 `.github/workflows/`：当前维护令牌是 fine-grained PAT，没有 `Workflows: Read and write`（GitHub 对 `.github/workflows/*` 的创建/更新强制要求），git push 会报 `refusing to allow a Personal Access Token to create or update workflow`，Contents API 也是 403。`ci/` 下的模板与两个安装脚本已推送（commit `b4c7b68`）；克隆者跑一条上面的命令，或直接用带 `workflow` 权限的令牌推送该文件，Actions 即开始运行。

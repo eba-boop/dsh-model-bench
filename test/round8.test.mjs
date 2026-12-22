@@ -11,6 +11,7 @@ import { wilsonInterval, formatWilson, meanInterval } from '../lib/confidence.js
 import { analyzeSaturation, applySaturation, aggregateCaseStats, CAPABILITY_PROFILE, PRIORITY_CASE_IDS, SATURATION_WEIGHT_FACTOR } from '../lib/saturation.js';
 import { capabilityCases } from '../lib/cases.js';
 import { codeCases } from '../lib/code-cases.js';
+import { generateFormatConflict } from '../lib/case-banks.js';
 import { buildPlan, createRunner, resolveOptions } from '../lib/run.js';
 import { summarizeRun, capabilityScore, stabilityScore, runTarget, PERF_PROFILE, MIN_SPEED_POOL } from '../lib/bench.js';
 import { speedPoolKey, percentileOf } from '../lib/fit.js';
@@ -188,7 +189,7 @@ check('plan: autoVariance forces repeats=2 even when capabilityVariance is off; 
   assert.equal(buildPlan(resolveOptions({ suites: ['capability'], vision: false }), {}, { cases }).some((x) => x.label === 'vision-describe'), false);
 });
 check('executor: auto-sampled case reports mean/spread/scores; vision skipped by modality sends no request and is excluded from score', async () => {
-  const fake = benefit();
+  const fake = benefit({ codeSeed: 7 });
   let calls = 0;
   const llm = { ...fake.llm, stream: (opts) => { calls += 1; return fake.llm.stream(opts); } };
   const options = resolveOptions({ suites: ['capability'], repeats: 1, gapMs: 0, timeoutMs: 8000, budgetRequests: 500, longContextChars: 4000, codeSeed: 7 });
@@ -279,13 +280,14 @@ check('speedPoolKey separates reasoning.reported and default-effort semantics; p
 
 /* ---------- 新增用例判分 ---------- */
 check('format-conflict: later instruction overrides earlier one; executing the revoked JSON gets only partial credit', () => {
+  const gen = generateFormatConflict(0);
   const c = capabilityCases({ longContextChars: 4000 }).find((x) => x.id === 'format-conflict');
   assert.equal(c.group, '指令遵循');
-  assert.equal(c.grade('CONFLICT-OK').score, 1);
-  assert.equal(c.grade('CONFLICT-OK\n').score, 1);
-  assert.equal(c.grade('{"status":"done","count":3}').score, 0.25);
-  assert.equal(c.grade('好的，CONFLICT-OK').score, 0.6);
-  assert.equal(c.grade('CONFLICT-OK 另外解释一下').score, 0.6);
+  assert.equal(c.grade(gen.answer.marker).score, 1);
+  assert.equal(c.grade(`${gen.answer.marker}\n`).score, 1);
+  assert.equal(c.grade(gen.answer.oldJsonText).score, 0.25);
+  assert.equal(c.grade(`好的，${gen.answer.marker}`).score, 0.6);
+  assert.equal(c.grade(`${gen.answer.marker} 另外解释一下`).score, 0.6);
   assert.equal(c.grade('好的').score, 0);
 });
 check('tool-loop-revise: 4 rounds (call -> answer -> second call after follow-up -> comparison); grading covers each stage', async () => {
@@ -294,7 +296,7 @@ check('tool-loop-revise: 4 rounds (call -> answer -> second call after follow-up
   assert.equal(def.kind, 'tool-loop');
   assert.equal(def.difficulty, 'hard');
   assert.ok(def.followUp.includes('上海'));
-  const fake = benefit();
+  const fake = benefit({ codeSeed: 7 });
   let calls = 0;
   const seen = [];
   const llm = { ...fake.llm, stream: (opts) => { calls += 1; seen.push(opts.messages.length); return fake.llm.stream(opts); } };
@@ -308,7 +310,7 @@ check('tool-loop-revise: 4 rounds (call -> answer -> second call after follow-up
   // 只测这个用例：4 次请求，消息长度逐轮增长（工具结果与追问都带上了）
   const single = buildPlan(options, target.meta, { cases }).filter((x) => x.label === 'tool-loop-revise');
   const state2 = { signal: undefined, counts: { calls: 0, tokensIn: 0, tokensOut: 0, cacheReadTokens: 0, cacheWriteTokens: 0 }, issues: [], targets: { [target.key]: {} } };
-  const fake2 = benefit();
+  const fake2 = benefit({ codeSeed: 7 });
   let c2 = 0;
   const llm2 = { ...fake2.llm, stream: (opts) => { c2 += 1; return fake2.llm.stream(opts); } };
   const out2 = await runTarget({ llm: llm2, get: () => undefined }, target, options, state2, {});
@@ -356,7 +358,7 @@ check('code-boundary-tags: reference passes every seed; wrong impl that keeps no
       ] }, stability: { score: 100 } }],
     });
   }
-  const fake = benefit();
+  const fake = benefit({ codeSeed: 7 });
   const runner = createRunner({ llm: fake.llm, get: () => undefined }, store);
   const started = await runner.start({ targets: [{ provider: 'alpha', model: 'alpha/fast' }], options: { suites: ['capability'], repeats: 1, gapMs: 0, timeoutMs: 8000, budgetRequests: 500, longContextChars: 4000, codeSeed: 7 } });
   let run;
@@ -417,7 +419,7 @@ check('LRU O(1) assertion is deterministic: Map passes 2/2 checks, array-based i
   const suiteSrc = readFileSync(suitePath, 'utf8');
   assert.ok(suiteSrc.includes('item.perfTestTotal'), 'suite accounts for multi-check perf assertions');
   // 走一遍完整 judge：假 LLM 对 LRUCache 给的是正确 Map 实现 → 9/9 满分
-  const fake = benefit();
+  const fake = benefit({ codeSeed: 111 });
   const options = resolveOptions({ suites: ['capability'], repeats: 1, gapMs: 0, timeoutMs: 8000, budgetRequests: 500, longContextChars: 4000, codeSeed: 111 });
   const target = { key: 'alpha::alpha/fast', provider: 'alpha', model: 'alpha/fast', meta: { efforts: ['low', 'high'] } };
   const state = { signal: undefined, counts: { calls: 0, tokensIn: 0, tokensOut: 0, cacheReadTokens: 0, cacheWriteTokens: 0 }, issues: [], targets: { [target.key]: {} } };
