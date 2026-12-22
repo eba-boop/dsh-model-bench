@@ -192,6 +192,10 @@ window.__ModuleLoader__.load({
       "pairwiseBadge": "速度：同轮成对比较",
       "pairwiseHint": "历史速度池样本不足 8 个，改用同一轮同口径目标的相对排序兜底；同轮比较仅 1~2 个对手，波动较大，仅供参考",
       "parallelTargets": "同时评测目标数",
+      "privacyHint": "standard：输出原文脱敏后限长保存；summary-only：只保留判定摘要与统计，不落模型原文和工具参数。",
+      "privacyMode": "隐私模式",
+      "privacyStandard": "标准（脱敏保存输出摘要）",
+      "privacySummaryOnly": "仅摘要（不保存模型原文）",
       "perfContext": "首字延迟为首个文本/推理/工具分片到达时刻；S/M/L 为英文固定背景材料（约 1K / 6K / 24K 字符，约 0.3K / 1.1K / 4.3K tokens，S⊂M⊂L 严格前缀、同一 seed 可复现），ZH 为 3000 字中文材料（约 3–6K tokens，贴近中文场景）；decode 与 burst 输出约 150-300 tokens。ITL 只统计内容分片之间的间隔（不含首字等待）。",
       "perfMaxTokens": "decode 输出上限（tokens）",
       "prefillInput": "输入 tokens（S/M/L）",
@@ -486,6 +490,10 @@ window.__ModuleLoader__.load({
       "pairwiseBadge": "Speed: same-run pairwise",
       "pairwiseHint": "History pool has <8 samples; falls back to same-run same-key pairwise ranking. Only 1-2 opponents, so noisy — reference only",
       "parallelTargets": "Parallel targets",
+      "privacyHint": "standard: redact secrets and keep a bounded output excerpt; summary-only: keep verdict summaries and stats only, never model output text or tool arguments.",
+      "privacyMode": "Privacy mode",
+      "privacyStandard": "Standard (redacted output excerpt)",
+      "privacySummaryOnly": "Summary only (no model output text)",
       "perfContext": "TTFT is the time until the first text/reasoning/tool chunk. S/M/L are fixed English backgrounds of about 1K / 6K / 24K chars (~0.3K / 1.1K / 4.3K tokens, strict prefix S⊂M⊂L, reproducible from one seed); ZH is a 3000-character Chinese background (~3–6K tokens, closer to real Chinese usage); decode and burst emit about 150-300 tokens. ITL counts only gaps between content deltas (the first-token wait is excluded).",
       "perfMaxTokens": "Decode max tokens",
       "prefillInput": "Input tokens (S/M/L)",
@@ -1172,6 +1180,10 @@ window.__ModuleLoader__.load({
               h('option', { value: 'on' }, t('visionOn')), h('option', { value: 'off' }, t('visionOff')));
             const varianceSelect = h('select', { value: options.capabilityVariance === true ? 'on' : 'off', disabled: busy, onChange: (e) => setOption('capabilityVariance', e.target.value === 'on') },
               h('option', { value: 'off' }, t('varianceOff')), h('option', { value: 'on' }, t('varianceOn')));
+            const privacySelect = h('select', {
+              value: options.privacyMode === 'summary-only' ? 'summary-only' : 'standard', disabled: busy,
+              onChange: (e) => setOption('privacyMode', e.target.value),
+            }, h('option', { value: 'standard' }, t('privacyStandard')), h('option', { value: 'summary-only' }, t('privacySummaryOnly')));
             const analysis = options.analysis && typeof options.analysis === 'object' ? options.analysis : {};
             const analysisValue = (key, fallback) => (typeof analysis[key] === 'boolean' ? analysis[key] : fallback);
             const setAnalysis = (key, value) => setOption('analysis', { ...analysis, [key]: value });
@@ -1192,6 +1204,7 @@ window.__ModuleLoader__.load({
               h('label', { className: 'dmb-field' }, t('retry'), num('retry', 1, 0, 2)),
               h('label', { className: 'dmb-field' }, t('capabilityVariance'), varianceSelect),
               h('label', { className: 'dmb-field' }, t('vision'), visionSelect),
+              h('label', { className: 'dmb-field' }, t('privacyMode'), privacySelect),
               // 以下 4 项之前只在 README 参数表/后端 defaults 里，页面没有输入框（用户改不到）——现在补齐。
               // codeSeed 为 0 表示每轮随机（后端随机生成并写入 run.options.codeSeed，传正整数可复跑同一套代码断言）。
               h('label', { className: 'dmb-field' }, t('perfMaxTokens'), num('perfMaxTokens', 64, 64, 4096)),
@@ -1217,6 +1230,7 @@ window.__ModuleLoader__.load({
               h('div', { className: 'dmb-suites' }, suiteBoxes),
               h('h3', { style: { marginTop: 18 } }, t('options')),
               h('p', { className: 'dmb-hint' }, t('defaultsNote')),
+              h('p', { className: 'dmb-hint' }, t('privacyHint')),
               fields,
               h('h3', { style: { marginTop: 18 } }, t('analysisTitle')),
               h('p', { className: 'dmb-hint' }, t('analysisOptionsHint')),
@@ -1319,7 +1333,8 @@ window.__ModuleLoader__.load({
                   h('dt', null, t('finishCol')), h('dd', { className: 'dmb-mono' }, `${probe.finish ?? '—'}${probe.chunks != null ? ` · ${probe.chunks} chunks` : ''}${probe.reasoningChars ? ` · ${t('reasoningCol')} ${probe.reasoningChars}` : ''}`),
                   probe.toolCalls?.length ? h(React.Fragment, null, h('dt', null, 'tool-call'), h('dd', { className: 'dmb-mono' }, probe.toolCalls.map((c) => `${c.name}(${c.args})`).join(' ; '))) : null),
                 probe.text !== undefined ? h('pre', { className: 'dmb-pre' }, text || '—') : null,
-                probe.truncated ? h('div', { className: 'dmb-faint', style: { fontSize: 11, marginTop: 4 } }, t('truncated', { n: probe.truncated })) : null));
+                probe.charsTruncated || (typeof probe.truncated === 'number' && probe.truncated > 0)
+                  ? h('div', { className: 'dmb-faint', style: { fontSize: 11, marginTop: 4 } }, t('truncated', { n: probe.charsTruncated || probe.truncated })) : null));
           }
 
           /** 历史趋势标签页：按当前目标的 provider/model（+实际档位）取历次成绩点，画成三轴折线。 */

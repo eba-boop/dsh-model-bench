@@ -76,6 +76,10 @@ __clientDef('setup', () => {
       h('option', { value: 'on' }, t('visionOn')), h('option', { value: 'off' }, t('visionOff')));
     const varianceSelect = h('select', { value: options.capabilityVariance === true ? 'on' : 'off', disabled: busy, onChange: (e) => setOption('capabilityVariance', e.target.value === 'on') },
       h('option', { value: 'off' }, t('varianceOff')), h('option', { value: 'on' }, t('varianceOn')));
+    const privacySelect = h('select', {
+      value: options.privacyMode === 'summary-only' ? 'summary-only' : 'standard', disabled: busy,
+      onChange: (e) => setOption('privacyMode', e.target.value),
+    }, h('option', { value: 'standard' }, t('privacyStandard')), h('option', { value: 'summary-only' }, t('privacySummaryOnly')));
     const analysis = options.analysis && typeof options.analysis === 'object' ? options.analysis : {};
     const analysisValue = (key, fallback) => (typeof analysis[key] === 'boolean' ? analysis[key] : fallback);
     const setAnalysis = (key, value) => setOption('analysis', { ...analysis, [key]: value });
@@ -96,6 +100,7 @@ __clientDef('setup', () => {
       h('label', { className: 'dmb-field' }, t('retry'), num('retry', 1, 0, 2)),
       h('label', { className: 'dmb-field' }, t('capabilityVariance'), varianceSelect),
       h('label', { className: 'dmb-field' }, t('vision'), visionSelect),
+      h('label', { className: 'dmb-field' }, t('privacyMode'), privacySelect),
       // 以下 4 项之前只在 README 参数表/后端 defaults 里，页面没有输入框（用户改不到）——现在补齐。
       // codeSeed 为 0 表示每轮随机（后端随机生成并写入 run.options.codeSeed，传正整数可复跑同一套代码断言）。
       h('label', { className: 'dmb-field' }, t('perfMaxTokens'), num('perfMaxTokens', 64, 64, 4096)),
@@ -121,6 +126,7 @@ __clientDef('setup', () => {
       h('div', { className: 'dmb-suites' }, suiteBoxes),
       h('h3', { style: { marginTop: 18 } }, t('options')),
       h('p', { className: 'dmb-hint' }, t('defaultsNote')),
+      h('p', { className: 'dmb-hint' }, t('privacyHint')),
       fields,
       h('h3', { style: { marginTop: 18 } }, t('analysisTitle')),
       h('p', { className: 'dmb-hint' }, t('analysisOptionsHint')),

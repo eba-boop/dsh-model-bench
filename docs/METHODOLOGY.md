@@ -129,6 +129,14 @@
 - `run.advanced = { version, flags, computedAt }` 记录本次运行实际开关；旧记录缺少 `advanced` 或版本落后时，`runner.get()` 用已有探针/`caseStats`/性能数据现场重算，不重判、不发请求、不改探针与能力分。原始探针、逐题得分、性能指标与实际生效档位始终完整保留。
 - 结果页「分析说明」区块（`AnalysisNotePanel`）展示四个开关、速度池大小与来源（history / pairwise）、饱和题调整前后权重与接收方、去饱和参考分与基础能力分的差值，以及漂移对比的具体运行；不发新请求。
 
+## P0 口径与隐私加固（评审改进 1.1/1.3/1.5/1.8）
+
+- **速度池过滤**：`lib/speed-pool.js` 的 `computeSpeedModel` 只纳入历史 run 中 `status === 'done'` 且 `perf.ttftUnstable !== true` 的目标；`partial` 历史目标与 TTFT 不稳定目标不进入速度池，也不参与同轮成对比较。`partial` 目标只展示已得轴，不参与 `run.summary.rank` 排名。旧记录缺 `status` 时按 `done` 兼容。
+- **`scoreProfile` 入档**：`lib/bench.js` 导出 `SCORE_PROFILE = '2026-12-score-v1'`，`run` 与 `toSummary` 写入该字段；任何能力权重、综合公式或等级阈值变化都应递增版本。速度池、任务适配速度百分位与能力漂移只比较同 `scoreProfile` 的记录；旧记录缺省按 `legacy`，不参与新口径比较。
+- **decode 截断标记**：`lib/suites/perf.js` 的 decode 探针写入 `reachedTarget`（输出数字包含 300）与 `truncated`（`finish === 'max-tokens'`）；`targetMetrics` 的 `decodeTps`/`decodeTtft`/`decodeTokens` 只使用 `ok` 且未截断、未标记未跑满的样本，旧探针缺字段时兼容。探针因 `keepOutputChars` 被截的展示字符数字段改名为 `charsTruncated`，与 decode 的 `truncated` 布尔标记不冲突。
+- **统一脱敏与隐私模式**：新增 `lib/redact.js`（`redactSecrets` / `redactValue` / `redactRun`），对 `Authorization: Bearer`、`Bearer`、`sk-` key、邮箱、中国大陆手机号、余额/`balance`/`quota` 等上下文统一打码。`summarizeProbe()` 在生成时脱敏；`store.save()` 落盘前写安全副本；CSV/Markdown/HTML/JSON 导出与公开读取视图统一经 `redactRun`。`privacyMode` 默认 `standard`，可选 `summary-only`：后者探针 `text` 置空、`charsTruncated = 0`、工具参数不落原文，保留分数与判定摘要。
+- **路由与稳定性边界**：`lib/web.js` 的 cancel 只匹配精确三段 `/runs/:id/cancel`，多段路径返回 404；`stabilityScore` 增加「有 JSON 纪律探针、收尾探针全部缺失/跳过」边界单测（60:25 归一后扣空回复率）。
+
 ## 已知限制（完整）
 
 - **渠道≠DSH 路由**：当前 profile 只注册了 `magpie` 路由，六个上游渠道体现在模型 ID 前缀里（`zai/`、`dumate/`、`qwenwork/`、`raccoon/`）。插件按 `provider × model` 逐条评测，因此同款 DeepSeek 在不同渠道会分别出分；不会自动做多出口路由的加权平均。
@@ -138,4 +146,4 @@
 - **宿主适配器不支持 `stop` 参数**：当前 `llm-pi-ai` 明确报 `UNSUPPORTED_OPTION`，该探针会标 `skipped` 并说明原因，不算模型失败。
 - **默认思考档会加长延迟**：Magpie 侧部分模型带默认推理档（如 QwenWork 的 DeepSeek V4.1 Flash 默认思考），单次小请求也要 0.6–2 秒且推理 token 计入输出；比较速度时请固定 `effort` 为显式档位，别用 `default` 横比。
 - **思考档位语义**：`default` 表示不显式传 `reasoningEffort`，不同模型默认档不同；要横向比速度请固定显式档位（仍受各模型是否支持该档位限制）。
-- **页面渲染**：Client 模块可加载、slot 注册生效（侧栏 `dsh-model-bench`、整页 `main`、详情卡片 `plugins.bundle.config`）、两套 locale **291 个键**对齐（构建时把同一份词典内联进 `client.js` 兜底：宿主 `locale.register` 抛错或 `/settings` 未到达时 `t()` 按活动语言查内联词典，不再显示 `fitTask_*` 这类英文键名）、离线渲染函数不抛错；本机无头化/自动化无法读取已登录的桌面窗口，实际页面在明暗主题下的视觉细节请在 GUI 里过目。
+- **页面渲染**：Client 模块可加载、slot 注册生效（侧栏 `dsh-model-bench`、整页 `main`、详情卡片 `plugins.bundle.config`）、两套 locale **295 个键**对齐（构建时把同一份词典内联进 `client.js` 兜底：宿主 `locale.register` 抛错或 `/settings` 未到达时 `t()` 按活动语言查内联词典，不再显示 `fitTask_*` 这类英文键名）、离线渲染函数不抛错；本机无头化/自动化无法读取已登录的桌面窗口，实际页面在明暗主题下的视觉细节请在 GUI 里过目。

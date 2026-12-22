@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { RunStore } from '../lib/store.js';
 import { createRunner, resolveOptions } from '../lib/run.js';
-import { PERF_PROFILE, weightedOverall } from '../lib/bench.js';
+import { PERF_PROFILE, SCORE_PROFILE, weightedOverall } from '../lib/bench.js';
 import { CAPABILITY_PROFILE } from '../lib/cases.js';
 import * as analyzeMod from '../lib/analyze.js';
 import { ADVANCED_VERSION, DEFAULT_ANALYSIS_FLAGS, applyAdvanced } from '../lib/analyze.js';
@@ -32,7 +32,7 @@ const freshStore = () => {
 function seedHistory(store) {
   for (let i = 0; i < 8; i += 1) {
     store.save({
-      id: 'hist' + i, status: 'done', perfProfile: PERF_PROFILE, capabilityProfile: CAPABILITY_PROFILE,
+      id: 'hist' + i, status: 'done', perfProfile: PERF_PROFILE, scoreProfile: SCORE_PROFILE, capabilityProfile: CAPABILITY_PROFILE,
       options: { parallelTargets: 1, effort: 'default' },
       targets: [{
         key: 'alpha::alpha/fast', provider: 'alpha', model: 'alpha/fast', label: 'Alpha Fast', effort: 'default', status: 'done', probes: [],
@@ -127,6 +127,7 @@ check('default run: advanced flags recorded; base weights drive capability/overa
   const { run, root } = await runOnce({});
   try {
     assert.equal(run.status, 'done', JSON.stringify(run.issues));
+    assert.equal(run.scoreProfile, SCORE_PROFILE);
     assert.equal(run.advanced.version, ADVANCED_VERSION);
     assert.deepEqual(run.advanced.flags, { fit: true, saturationWeights: false, autoVariance: true, drift: true });
     assert.ok(run.advanced.computedAt && !Number.isNaN(Date.parse(run.advanced.computedAt)));

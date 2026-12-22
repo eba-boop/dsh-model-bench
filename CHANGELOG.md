@@ -1,6 +1,22 @@
 # 优化记录（2026-12-20）
 
-针对评审意见做的修复与收紧，原有前后端功能保持不变。当前口径版本：`perfProfile = 2026-12-v3`（v3 起 prefill 新增中文 ZH 档、prefill 与暗号文档同源；v2 历史自动排除出速度池）。
+针对评审意见做的修复与收紧，原有前后端功能保持不变。当前口径版本：`perfProfile = 2026-12-v3`（v3 起 prefill 新增中文 ZH 档、prefill 与暗号文档同源；v2 历史自动排除出速度池）、`scoreProfile = 2026-12-score-v1`。
+
+## 第十四轮：P0 —— 分数可比性与隐私底线（2026-12-22）
+
+按《dsh-model-bench 改进建议》P0 清单执行。P0 中的「饱和降权改可选」已由任务 C 的 `analysis.saturationWeights` 默认关闭覆盖；「去除前端词典双份维护」已由任务 A 的构建期生成 `05-dict.js` / `client.js` 与 `--check` 覆盖。本轮补齐其余项：
+
+| 项 | 位置 | 内容 |
+|---|---|---|
+| 速度池过滤 | `lib/speed-pool.js` | 历史 peers 只保留 `status === 'done'` 且 `perf.ttftUnstable !== true` 的目标；`partial` 目标与延迟不稳定目标不进入速度池，也不参与同轮成对兜底。旧记录缺 `status` 按 `done` 兼容。 |
+| decode 截断 | `lib/suites/perf.js`、`lib/bench.js`、`lib/engine.js`、`client/src/60-results.js` | decode 探针记录 `reachedTarget`（输出数字包含 300）与 `truncated`（`finish === 'max-tokens'`）；`targetMetrics` 的 `decodeTps`/`decodeTtft`/`decodeTokens` 只用未截断且未标记未跑满的样本（旧探针缺字段兼容）。探针输出展示截断字符数字段从 `truncated` 改名为 `charsTruncated`，避免与 decode 布尔标记冲突；UI 兼容旧记录数字字段。 |
+| `scoreProfile` 入档 | `lib/bench.js`、`lib/run.js`、`lib/store.js`、`lib/speed-pool.js`、`lib/analyze.js`、`lib/insights.js`、`lib/fit.js` | 新增 `SCORE_PROFILE = '2026-12-score-v1'` 写入 run / `toSummary`；速度池、任务适配速度百分位与能力漂移只比较同 `scoreProfile` 的记录；旧记录缺省按 `legacy`，不参与新口径比较。`store.upgradeIndex` 为旧索引补该字段。 |
+| 落盘脱敏与隐私模式 | `lib/redact.js`（新）、`lib/engine.js`、`lib/store.js`、`lib/report.js`、`lib/web.js`、`lib/run.js`、`client/src/50-setup.js`、`locale/*.json` | `redactSecrets` 对 `Authorization: Bearer`、`Bearer`、`sk-` key、邮箱、中国大陆手机号、余额/`balance`/`quota` 上下文打码；`redactRun` 生成安全副本，`store.save()` 落盘、`toCsv`、`toMarkdown`、`toHtml`、导出 JSON 与公开读取视图统一脱敏。新增 `privacyMode` 设置（默认 `standard`；`summary-only` 探针 `text` 置空、`charsTruncated=0`、工具参数不落原文，保留分数与判定摘要）；UI 参数区增加选择，locale 增 4 键（291 → 295）。 |
+| 小问题与测试 | `lib/web.js`、`test/p0.test.mjs`（新，7 条）、`test/analysis.test.mjs`、`test/fit.test.mjs`、`test/round8.test.mjs`、`test/regressions.mjs`、`package.json`、CI | cancel 路由要求精确 `/runs/:id/cancel`（多段返回 404）；`stabilityScore` 补「有 JSON 纪律、收尾全部跳过」边界断言；新增 P0 测试覆盖速度池过滤/scoreProfile 隔离、decode 标记与过滤、脱敏六类、`summary-only`、store/CSV/MD/HTML 脱敏、cancel 路由与 stability 边界；现有测试夹具补 `scoreProfile`。CI 与 `npm test` 增加 `test/p0.test.mjs`。 |
+
+**兼容性**：老 run 没有 `scoreProfile` 时按 `legacy` 展示，不参与新 `scoreProfile` 的速度池、任务适配速度百分位或漂移基线；新 run 写入 `2026-12-score-v1`。旧探针 `truncated` 为数字时仍按字符截断展示并兼容 decode 过滤；新探针统一使用 `charsTruncated` 数字 + decode `truncated` 布尔。`privacyMode` 默认 `standard`，对不含敏感模式的输出无内容变化。原始分数、计划数与默认请求数不变。
+
+**验证（2026-12-22）**：P0 测试 7 条通过；完整十组测试（`smoke`、`regressions` 50、`insights`、`report`、`fit` 15、`round8` 16、`round9` 6、`case-banks` 7、`analysis` 6、`p0` 7）全部通过；`scripts/build-client.mjs --check` 通过；zh/en 各 295 个 UI 键且键集一致。
 
 ## 第十三轮：任务 C —— 核心评测与进阶分析分层（2026-12-22）
 

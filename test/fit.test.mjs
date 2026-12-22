@@ -12,7 +12,7 @@
 import assert from 'node:assert/strict';
 import { FIT_TASKS, SPEED_METRICS, DIRECT_DIMENSIONS, DIMENSION_LABEL_KEYS, computeTargetFit, percentileOf, speedPoolsFromPeers, percentilesFor, attachFit } from '../lib/fit.js';
 import { capabilityCases } from '../lib/cases.js';
-import { capabilityScore, summarizeRun, targetMetrics, PERF_PROFILE, MIN_SPEED_POOL } from '../lib/bench.js';
+import { capabilityScore, summarizeRun, targetMetrics, PERF_PROFILE, SCORE_PROFILE, MIN_SPEED_POOL } from '../lib/bench.js';
 import { applyAdvanced } from '../lib/analyze.js';
 
 let passed = 0;
@@ -237,11 +237,11 @@ check('task rankings over fixed run fixtures are deterministic (write-code vs re
 /* ---------- 5) 与 summarizeRun / attachFit 集成 ---------- */
 check('summarizeRun computes fit + speedPercentiles with the same history pool (insufficient pool => null speed dims)', () => {
   const hist = Array.from({ length: 8 }, (_, i) => ({
-    id: 'h' + i, status: 'done', perfProfile: PERF_PROFILE, options: { parallelTargets: 1 },
+    id: 'h' + i, status: 'done', perfProfile: PERF_PROFILE, scoreProfile: SCORE_PROFILE, options: { parallelTargets: 1 },
     targets: [{ key: 'p1::m-a', provider: 'p1', model: 'm-a', effort: 'high', perf: { decodeTps: 100 + i * 10, prefillTTFT: { S: 500 - i * 10, L: 1200 - i * 10, ZH: 700 - i * 10 }, itlP50Ms: 30 - i, reasoning: { rate: 0.3, reported: true } } }],
   }));
   const t = target();
-  const run = { id: 'fit-run', status: 'done', perfProfile: PERF_PROFILE, options: { parallelTargets: 1, effort: 'high' }, targets: [t] };
+  const run = { id: 'fit-run', status: 'done', perfProfile: PERF_PROFILE, scoreProfile: SCORE_PROFILE, options: { parallelTargets: 1, effort: 'high' }, targets: [t] };
   const s = summarizeRun([t], { history: hist, effort: 'high' });
   run.summary = s;
   applyAdvanced(run, { history: hist });
@@ -255,7 +255,7 @@ check('summarizeRun computes fit + speedPercentiles with the same history pool (
   assert.equal(t.fit.tasks.find((x) => x.id === 'write-code').score, 82.1);
   // 历史不足 8：所有速度维度为 null，write-code 只剩 代码 + stability
   const t2 = target();
-  const run2 = { id: 'fit-run-2', status: 'done', perfProfile: PERF_PROFILE, options: { parallelTargets: 1, effort: 'high' }, targets: [t2] };
+  const run2 = { id: 'fit-run-2', status: 'done', perfProfile: PERF_PROFILE, scoreProfile: SCORE_PROFILE, options: { parallelTargets: 1, effort: 'high' }, targets: [t2] };
   run2.summary = summarizeRun([t2], { history: hist.slice(0, 3), effort: 'high' });
   applyAdvanced(run2, { history: hist.slice(0, 3) });
   assert.ok(Object.values(t2.speedPercentiles).every((v) => v === null));
@@ -265,7 +265,7 @@ check('summarizeRun computes fit + speedPercentiles with the same history pool (
 });
 check('attachFit backfills legacy runs without fit, is idempotent, and leaves retryOf runs untouched', () => {
   const legacy = { id: 'old-run', status: 'done', perfProfile: PERF_PROFILE, options: { parallelTargets: 1, effort: 'high' }, targets: [target()] };
-  const hist = Array.from({ length: 8 }, (_, i) => ({ id: 'h' + i, status: 'done', perfProfile: PERF_PROFILE, options: { parallelTargets: 1 }, targets: [{ key: 'p1::m-a', provider: 'p1', model: 'm-a', effort: 'high', perf: { decodeTps: 100 + i * 10, prefillTTFT: { S: 500 - i * 10, L: 1200 - i * 10, ZH: 700 - i * 10 }, itlP50Ms: 30 - i, reasoning: { rate: 0.3, reported: true } } }] }));
+  const hist = Array.from({ length: 8 }, (_, i) => ({ id: 'h' + i, status: 'done', perfProfile: PERF_PROFILE, scoreProfile: SCORE_PROFILE, options: { parallelTargets: 1 }, targets: [{ key: 'p1::m-a', provider: 'p1', model: 'm-a', effort: 'high', perf: { decodeTps: 100 + i * 10, prefillTTFT: { S: 500 - i * 10, L: 1200 - i * 10, ZH: 700 - i * 10 }, itlP50Ms: 30 - i, reasoning: { rate: 0.3, reported: true } } }] }));
   attachFit(legacy, { history: hist, perfProfile: PERF_PROFILE });
   assert.ok(legacy.targets[0].fit && legacy.targets[0].fit.tasks.length === 8);
   assert.equal(legacy.targets[0].speedPercentiles.decodeTps, 31.3);

@@ -13,7 +13,7 @@ import { capabilityCases } from '../lib/cases.js';
 import { codeCases } from '../lib/code-cases.js';
 import { generateFormatConflict } from '../lib/case-banks.js';
 import { buildPlan, createRunner, resolveOptions } from '../lib/run.js';
-import { summarizeRun, capabilityScore, stabilityScore, runTarget, PERF_PROFILE, MIN_SPEED_POOL } from '../lib/bench.js';
+import { summarizeRun, capabilityScore, stabilityScore, runTarget, PERF_PROFILE, SCORE_PROFILE, MIN_SPEED_POOL } from '../lib/bench.js';
 import { applyAdvanced } from '../lib/analyze.js';
 import { speedPoolKey, percentileOf } from '../lib/fit.js';
 import { runCode } from '../lib/sandbox.js';
@@ -25,7 +25,7 @@ const pending = [];
 let summaryRunSeq = 0;
 const summarizeWithAdvanced = (targets, { history = [], effort = 'high' } = {}) => {
   const summary = summarizeRun(targets, { history, effort });
-  const run = { id: `round8-summary-${++summaryRunSeq}`, status: 'done', perfProfile: PERF_PROFILE, options: { parallelTargets: 1, effort }, targets, summary };
+  const run = { id: `round8-summary-${++summaryRunSeq}`, status: 'done', perfProfile: PERF_PROFILE, scoreProfile: SCORE_PROFILE, options: { parallelTargets: 1, effort }, targets, summary };
   applyAdvanced(run, { history });
   return summary;
 };
@@ -249,7 +249,7 @@ check('speed: history pool preferred when >= MIN_SPEED_POOL; otherwise same-run 
   assert.equal(mixedA.axes.speed, null);
   assert.equal(mixedB.axes.speed, null);
   // 历史池足够（8 个样本）时用历史池，不触发 pairwise
-  const hist = Array.from({ length: 8 }, (_, i) => ({ id: 'h' + i, status: 'done', perfProfile: PERF_PROFILE, options: { parallelTargets: 1 }, targets: [{ key: 'p::a', provider: 'p', model: 'a', effort: 'high', perf: { decodeTps: 100 + i * 10, prefillTTFT: { S: 500 - i * 10 }, reasoning: { reported: true } } }] }));
+  const hist = Array.from({ length: 8 }, (_, i) => ({ id: 'h' + i, status: 'done', perfProfile: PERF_PROFILE, scoreProfile: SCORE_PROFILE, options: { parallelTargets: 1 }, targets: [{ key: 'p::a', provider: 'p', model: 'a', effort: 'high', perf: { decodeTps: 100 + i * 10, prefillTTFT: { S: 500 - i * 10 }, reasoning: { reported: true } } }] }));
   const c = base(150, 600, { model: 'c' });
   const d = base(160, 590, { model: 'd' });
   s = summarizeWithAdvanced([c, d], { history: hist, effort: 'high' });
@@ -269,7 +269,7 @@ check('speedPoolKey separates reasoning.reported and default-effort semantics; p
   assert.notEqual(dflt({ efforts: [] }), dflt({ efforts: ['low', 'high'], defaultEffort: 'high' }), 'no declared efforts (none) differs from model-default');
   assert.equal(dflt({ efforts: ['low', 'high'] }), dflt({ efforts: ['low', 'high'], defaultEffort: 'model-default' }));
   // 同模型但一条历史 reported=true、一条 reported=false：只有同 key 的进池
-  const mk = (id, reported, tps) => ({ id, status: 'done', perfProfile: PERF_PROFILE, options: { parallelTargets: 1 }, targets: [{ key: 'p::m', provider: 'p', model: 'm', effort: 'default', perf: { decodeTps: tps, prefillTTFT: { S: 1000 }, reasoning: { reported } } }] });
+  const mk = (id, reported, tps) => ({ id, status: 'done', perfProfile: PERF_PROFILE, scoreProfile: SCORE_PROFILE, options: { parallelTargets: 1 }, targets: [{ key: 'p::m', provider: 'p', model: 'm', effort: 'default', perf: { decodeTps: tps, prefillTTFT: { S: 1000 }, reasoning: { reported } } }] });
   const history = [...Array.from({ length: 8 }, (_, i) => mk('u' + i, true, 100 + i)), ...Array.from({ length: 8 }, (_, i) => mk('r' + i, false, 900 + i))];
   const target = { key: 'p::m', provider: 'p', model: 'm', effort: 'default', status: 'done', perf: { decodeTps: 104, prefillTTFT: { S: 1000 }, reasoning: { reported: true } }, capability: { score: 90 }, stability: { score: 100 } };
   const s = summarizeWithAdvanced([target], { history, effort: 'default' });
@@ -358,7 +358,7 @@ check('code-boundary-tags: reference passes every seed; wrong impl that keeps no
   // 4 条历史 run（同 profile），json-strict 与 format-exact 长期满分；format-constraint 7/8 满分（近满分）
   for (let i = 0; i < 4; i++) {
     store.save({
-      id: 'hist' + i, status: 'done', perfProfile: PERF_PROFILE, capabilityProfile: CAPABILITY_PROFILE, options: { parallelTargets: 1 },
+      id: 'hist' + i, status: 'done', perfProfile: PERF_PROFILE, scoreProfile: SCORE_PROFILE, capabilityProfile: CAPABILITY_PROFILE, options: { parallelTargets: 1 },
       targets: [{ key: 'p::h', provider: 'p', model: 'h', effort: 'high', status: 'done', probes: [], capability: { score: 95, caseStats: [
         { id: 'json-strict', group: '结构化', scores: [1, 1] },
         { id: 'format-exact', group: '指令遵循', scores: [1, 1] },

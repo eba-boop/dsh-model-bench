@@ -4,7 +4,7 @@
  */
 import assert from 'node:assert/strict';
 import { mean, median, percentile, numbers, extractJson, backgroundDoc, needleContext, fillerZh } from '../lib/util.js';
-import { callOnce, summarizeRun, stabilityScore, targetMetrics, PERF_PROFILE, HISTORY_WINDOW, runTarget } from '../lib/bench.js';
+import { callOnce, summarizeRun, stabilityScore, targetMetrics, PERF_PROFILE, SCORE_PROFILE, HISTORY_WINDOW, runTarget } from '../lib/bench.js';
 import { runCode, unsafe, stripComments } from '../lib/sandbox.js';
 import { detectDrift, targetHistory } from '../lib/insights.js';
 import { capabilityCases } from '../lib/cases.js';
@@ -132,7 +132,7 @@ check('numbers parses thousand separators', () => {
 
 /* ---------- 评分 ② 综合分稳定 ---------- */
 {
-  const mkRun = (id, targets) => ({ id, status: 'done', perfProfile: PERF_PROFILE, options: { parallelTargets: 1 }, targets: targets.map((t) => ({ ...t, effort: t.effort ?? 'default' })) });
+  const mkRun = (id, targets) => ({ id, status: 'done', perfProfile: PERF_PROFILE, scoreProfile: SCORE_PROFILE, options: { parallelTargets: 1 }, targets: targets.map((t) => ({ ...t, effort: t.effort ?? 'default' })) });
   const target = (model, tps, ttft) => ({ key: `magpie::${model}`, model, provider: 'magpie', status: 'done', perf: { decodeTps: tps, prefillTTFT: { S: ttft, M: null, L: null } }, capability: { score: 90 }, stability: { score: 100 } });
   // 池子要达到 MIN_SPEED_POOL=8 个样本才出速度分：5 次历史运行 × 2 个目标 = 10 个样本
   const history = [
@@ -167,8 +167,8 @@ check('numbers parses thousand separators', () => {
     assert.equal(t.axes.overall, Math.round(((0.5 * 90 + 0.25 * 100) / 0.75) * 10) / 10);
   });
   check('effort mismatch: requested high but actual effort default → pool must be default, not high', () => {
-    const slowHigh = Array.from({ length: 4 }, (_, i) => ({ id: `hi${i}`, status: 'done', perfProfile: PERF_PROFILE, options: { parallelTargets: 1 }, targets: [target('a', 50, 3000), target('b', 50, 3000)].map((t) => ({ ...t, effort: 'high' })) }));
-    const fastDefault = Array.from({ length: 4 }, (_, i) => ({ id: `df${i}`, status: 'done', perfProfile: PERF_PROFILE, options: { parallelTargets: 1 }, targets: [target('a', 100, 1000), target('b', 100, 1000)].map((t) => ({ ...t, effort: 'default' })) }));
+    const slowHigh = Array.from({ length: 4 }, (_, i) => ({ id: `hi${i}`, status: 'done', perfProfile: PERF_PROFILE, scoreProfile: SCORE_PROFILE, options: { parallelTargets: 1 }, targets: [target('a', 50, 3000), target('b', 50, 3000)].map((t) => ({ ...t, effort: 'high' })) }));
+    const fastDefault = Array.from({ length: 4 }, (_, i) => ({ id: `df${i}`, status: 'done', perfProfile: PERF_PROFILE, scoreProfile: SCORE_PROFILE, options: { parallelTargets: 1 }, targets: [target('a', 100, 1000), target('b', 100, 1000)].map((t) => ({ ...t, effort: 'default' })) }));
     const mixedHistory = [...slowHigh, ...fastDefault];
     // 实际按 default 发出、测得 default 池的中位水平 → 并列，速度分应为 50，而不是对 high 池虚高的 100
     const t = { ...target('a', 100, 1000), effort: 'default' };
@@ -180,7 +180,7 @@ check('numbers parses thousand separators', () => {
     assert.equal(realHigh.axes.speed, 100);
     // 旧记录的 target 没有 effort：退回该 run 的 options.effort
     const legacyHistory = [
-      { id: 'l1', status: 'done', perfProfile: PERF_PROFILE, options: { parallelTargets: 1, effort: 'high' }, targets: [{ status: 'done', perf: { decodeTps: 50, prefillTTFT: { S: 3000 } } }] },
+      { id: 'l1', status: 'done', perfProfile: PERF_PROFILE, scoreProfile: SCORE_PROFILE, options: { parallelTargets: 1, effort: 'high' }, targets: [{ status: 'done', perf: { decodeTps: 50, prefillTTFT: { S: 3000 } } }] },
       ...fastDefault.map((r) => ({ ...r, id: `x${r.id}` })),
     ];
     const legacyTarget = { ...target('a', 100, 1000), effort: 'high' };
@@ -192,7 +192,7 @@ check('numbers parses thousand separators', () => {
     process.env.DSH_MODEL_BENCH_ROOT = root;
     const store = new RunStore(process.env, { keepRuns: 20 });
     for (let i = 0; i < 4; i++) {
-      store.save({ id: `s${i}`, status: 'done', perfProfile: PERF_PROFILE, options: { parallelTargets: 1, effort: 'default' }, targets: [
+      store.save({ id: `s${i}`, status: 'done', perfProfile: PERF_PROFILE, scoreProfile: SCORE_PROFILE, options: { parallelTargets: 1, effort: 'default' }, targets: [
         { key: 'a', provider: 'alpha', model: 'a', label: 'a', effort: 'default', status: 'done', probes: [{ text: 'x'.repeat(1000), suite: 'capability', score: 1 }], perf: { decodeTps: 100 + i, prefillTTFT: { S: 1000 } }, capability: { score: 90 }, stability: { score: 100 } },
         { key: 'b', provider: 'alpha', model: 'b', label: 'b', effort: 'default', status: 'done', probes: [], perf: { decodeTps: 90 + i, prefillTTFT: { S: 1100 } }, capability: { score: 90 }, stability: { score: 100 } },
       ] });
@@ -843,7 +843,7 @@ check('csv: text starting with = + - @ (or TAB/CR) gets a leading space; normal 
 
   // #13 速度池先筛后切
   {
-    const mk = (id, extra = {}) => ({ id, status: 'done', perfProfile: PERF_PROFILE, options: { parallelTargets: 1 }, targets: [{ key: 'a', provider: 'p', model: 'm', effort: 'high', status: 'done', perf: { decodeTps: 100, prefillTTFT: { S: 1000 } }, capability: { score: 90 }, stability: { score: 100 } }], ...extra });
+    const mk = (id, extra = {}) => ({ id, status: 'done', perfProfile: PERF_PROFILE, scoreProfile: SCORE_PROFILE, options: { parallelTargets: 1 }, targets: [{ key: 'a', provider: 'p', model: 'm', effort: 'high', status: 'done', perf: { decodeTps: 100, prefillTTFT: { S: 1000 } }, capability: { score: 90 }, stability: { score: 100 } }], ...extra });
     const ineligible = Array.from({ length: 25 }, (_, i) => mk('bad' + i, { perfProfile: '2026-12-v2', options: { parallelTargets: 2 } }));
     const good = Array.from({ length: 8 }, (_, i) => mk('good' + i, { targets: [{ key: 'a', provider: 'p', model: 'm', effort: 'high', status: 'done', perf: { decodeTps: 100 + i, prefillTTFT: { S: 1000 + i } }, capability: { score: 90 }, stability: { score: 100 } }] }));
     const t = { key: 'a', provider: 'p', model: 'm', effort: 'high', status: 'done', perf: { decodeTps: 104, prefillTTFT: { S: 1004 } }, capability: { score: 90 }, stability: { score: 100 } };

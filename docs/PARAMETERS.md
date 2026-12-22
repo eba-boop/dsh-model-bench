@@ -18,7 +18,8 @@
 | `longContextChars` | 24000 | 2000–400000，长上下文暗号文档字符数 |
 | `gapMs` | 300 | 0–5000，探针间隔（给上游喘息，也减少互相干扰） |
 | `perfMaxTokens` | 384 | 64–4096，decode 探针输出上限（页面参数区可调） |
-| `keepOutputChars` | 1200 | 200–8000，每条探针保留的原始输出字符数 |
+| `keepOutputChars` | 1200 | 200–8000，每条探针保留的原始输出字符数（`privacyMode=summary-only` 时有效值为 0，不落原文） |
+| `privacyMode` | `standard` | `standard` / `summary-only`。标准模式对输出原文、错误与工具参数统一脱敏后保存；`summary-only` 只保留分数、判定摘要与统计，探针 `text` 置空、工具参数不落原文。 |
 | `capabilityMaxTokens` | 2048 | 256–16384，**仅在模型声明了思考档（`efforts` 非空）时生效**的上限：能力用例取 `max(用例自身 maxTokens, 该值)`、JSON 重复探针取该值（≥256）；未声明思考档的模型用各用例自身的 `maxTokens`（200–500，hard 的 `code-lru` 为 800）与 JSON 的 256，避免对不会推理的模型无谓放大预算（页面参数区可调） |
 | `vision` | true | 是否发送视觉探针 |
 | `parallelTargets` | 1 | 1–3，同时评测几个目标（并发会让速度数据互相干扰，建议保持 1；页面参数区可调） |
