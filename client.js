@@ -21,6 +21,28 @@ window.__ModuleLoader__.load({
 /* ---- 05-dict.js ---- */
     /* 自动生成：请勿手改；运行 npm run build:client 会从 locale/zh.json、locale/en.json 的 ui 字段刷新。 */
     const FALLBACK_ZH = {
+      "analysisAutoSampled": "自动采样题目：{list}",
+      "analysisAutoVariance": "近满分题自动采样",
+      "analysisDesaturated": "{target}：基础能力分 {base} → 去饱和参考分 {desat}（差值 {delta}）",
+      "analysisDrift": "能力分漂移检测",
+      "analysisDriftLine": "{target}：对比运行 {runId}（{previous} → {current}，变化 {delta}）",
+      "analysisDriftNone": "{target}：没有同口径历史基线",
+      "analysisFit": "任务适配推荐",
+      "analysisOff": "关闭",
+      "analysisOn": "开启",
+      "analysisOptionsHint": "进阶分析只影响派生展示，不改变原始探针、逐题得分与性能数据；饱和题降权默认不计入总分。",
+      "analysisSaturationAdjusted": "降权用例：{list}",
+      "analysisSaturationApplied": "当前能力分与综合分采用调整后权重",
+      "analysisSaturationNone": "无",
+      "analysisSaturationRedistributed": "权重接收方：{list}",
+      "analysisSaturationReferenceOnly": "当前能力分与综合分仍用基础权重；调整后权重只用于去饱和参考分",
+      "analysisSaturationWeights": "饱和题降权计入总分",
+      "analysisSpeedPool": "速度分来源",
+      "analysisSpeedSourceHistory": "历史同口径池",
+      "analysisSpeedSourceNone": "无（样本不足）",
+      "analysisSpeedSourcePairwise": "同轮成对比较",
+      "analysisSpeedSources": "各目标：{list}",
+      "analysisTitle": "分析说明",
       "autoSampled": "自动采样 ×2",
       "autoSampledHint": "该题历史满分率 ≥ 80%，即使方差模式关闭也自动重复采样 2 次并报告 mean ± spread",
       "axisCapability": "能力分",
@@ -293,6 +315,28 @@ window.__ModuleLoader__.load({
     };
 
     const FALLBACK_EN = {
+      "analysisAutoSampled": "Auto-sampled cases: {list}",
+      "analysisAutoVariance": "Auto-sample near-full cases",
+      "analysisDesaturated": "{target}: base capability {base} → desaturation reference {desat} (delta {delta})",
+      "analysisDrift": "Capability drift detection",
+      "analysisDriftLine": "{target}: compared with run {runId} ({previous} → {current}, delta {delta})",
+      "analysisDriftNone": "{target}: no comparable historical baseline",
+      "analysisFit": "Task fit",
+      "analysisOff": "Off",
+      "analysisOn": "On",
+      "analysisOptionsHint": "Advanced analyses change derived views only; raw probes, per-case scores and performance data are untouched. Saturation weights are off by default and do not enter scores.",
+      "analysisSaturationAdjusted": "Down-weighted cases: {list}",
+      "analysisSaturationApplied": "Adjusted weights are used in capability and overall",
+      "analysisSaturationNone": "none",
+      "analysisSaturationRedistributed": "Weight receivers: {list}",
+      "analysisSaturationReferenceOnly": "Base weights are used in capability and overall; adjusted weights only power the reference score",
+      "analysisSaturationWeights": "Saturation weights in scores",
+      "analysisSpeedPool": "Speed pool & source",
+      "analysisSpeedSourceHistory": "history",
+      "analysisSpeedSourceNone": "none",
+      "analysisSpeedSourcePairwise": "pairwise",
+      "analysisSpeedSources": "Per target: {list}",
+      "analysisTitle": "Analysis notes",
       "autoSampled": "auto-sampled ×2",
       "autoSampledHint": "Historically ≥80% full marks: sampled twice even with variance mode off, reported as mean ± spread",
       "axisCapability": "Capability",
@@ -759,6 +803,9 @@ window.__ModuleLoader__.load({
             .dmb-context-body{margin-top:5px;padding:7px 10px;border-left:2px solid var(--dsw-alias-border-l2);line-height:1.55}
             .dmb-context-body p{margin:0 0 6px}
             .dmb-context-body p:last-child{margin-bottom:0}
+            .dmb-toggles{display:flex;gap:10px 18px;flex-wrap:wrap;margin:10px 0 14px}
+            .dmb-toggle{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--dsw-alias-label-secondary);cursor:pointer}
+            .dmb-toggle input{accent-color:var(--dsw-alias-brand-primary)}
             .dmb-card.page{padding:16px 18px}
             @media(max-width:640px){.dmb-page{padding-left:12px;padding-right:12px}.dmb-fields{grid-template-columns:repeat(2,minmax(0,1fr))}.dmb-targets{grid-template-columns:1fr}}
           `;
@@ -995,7 +1042,53 @@ window.__ModuleLoader__.load({
                   h('td', { className: 'dmb-num' }, i === 0 ? t('fitRankFirst') : (row.gap == null ? '—' : (row.gap === 0 ? '0.0' : `−${row.gap.toFixed(1)}`))),
                   h('td', null, row.drivers.map((d) => h('span', { key: d.id, className: 'dmb-fit-driver' }, `${dimLabel(d)} · ${fmtScore(d.score)} · ${t('fitWeight', { weight: Math.round((d.normalizedWeight ?? 0) * 100) })}`)))))))) : h('div', { className: 'dmb-empty' }, t('fitRankEmpty')));
           }
-          return { ComparePanel, rankFit, FitPanel };
+
+          /** 分析说明：展示本次运行实际使用的进阶分析开关、速度池、饱和调整、去饱和参考分与漂移基线。 */
+          function AnalysisNotePanel({ t, run }) {
+            const advanced = run?.advanced;
+            if (!advanced || !advanced.flags) return null;
+            const flags = advanced.flags;
+            const onoff = (v) => (v ? t('analysisOn') : t('analysisOff'));
+            const pill = (key, value) => h('span', { key, className: `dmb-pill${value ? ' dmb-pass' : ''}` }, `${t(key)}：${onoff(value)}`);
+            const targets = (run.targets ?? []).filter((x) => x.status === 'done' || x.status === 'partial');
+            const pool = run.summary?.speedPool;
+            const sat = run.saturation;
+            const sourceLabel = (x) => x.speedSource === 'history' ? t('analysisSpeedSourceHistory') : x.speedSource === 'pairwise' ? t('analysisSpeedSourcePairwise') : t('analysisSpeedSourceNone');
+            const speedSources = targets.map((x) => `${x.label}: ${sourceLabel(x)}`).join('；') || '—';
+            const poolText = pool
+              ? `${t('speedPoolNote', { runs: pool.runs ?? 0, tps: pool.tpsSamples ?? 0, ttft: pool.ttftSamples ?? 0, min: pool.minSamples ?? 8 })} · ${t('analysisSpeedSources', { list: speedSources })}`
+              : '—';
+            const adjusted = (sat?.adjustments ?? []).map((a) => `${a.id}: ${a.from}→${a.to}`).join('；');
+            const receivers = (sat?.redistributed ?? []).map((r) => `${r.id}: ${r.from}→${r.to}`).join('；');
+            const autoList = Array.isArray(sat?.autoVariance) ? sat.autoVariance.join('；') : '';
+            const satParts = sat ? [
+              flags.saturationWeights ? t('analysisSaturationApplied') : t('analysisSaturationReferenceOnly'),
+              t('analysisSaturationAdjusted', { list: adjusted || t('analysisSaturationNone') }),
+              receivers ? t('analysisSaturationRedistributed', { list: receivers }) : null,
+              autoList ? t('analysisAutoSampled', { list: autoList }) : null,
+            ].filter(Boolean) : [t('analysisSaturationNone')];
+            const desatRows = targets.filter((x) => x.capability && x.capability.desaturatedScore != null && x.capability.baseScore != null).map((x) => {
+              const delta = x.capability.desaturatedScore - x.capability.baseScore;
+              return t('analysisDesaturated', { target: x.label, base: fmtScore(x.capability.baseScore), desat: fmtScore(x.capability.desaturatedScore), delta: `${delta > 0 ? '+' : ''}${delta.toFixed(1)}` });
+            });
+            const driftRows = targets.map((x) => {
+              const d = x.drift;
+              if (!d || !d.previousRunId) return t('analysisDriftNone', { target: x.label });
+              return t('analysisDriftLine', { target: x.label, runId: d.previousRunId, previous: fmtScore(d.previous), current: fmtScore(x.axes?.capability), delta: d.delta == null ? '—' : `${d.delta > 0 ? '+' : ''}${d.delta}` });
+            });
+            const row = (label, value) => [h('dt', { key: `${label}:k` }, label), h('dd', { key: `${label}:v` }, value)];
+            return h('div', { className: 'dmb-card dmb-section dmb-analysis' },
+              h('h3', null, t('analysisTitle')),
+              h('div', { className: 'dmb-tags' },
+                pill('analysisFit', flags.fit), pill('analysisSaturationWeights', flags.saturationWeights),
+                pill('analysisAutoVariance', flags.autoVariance), pill('analysisDrift', flags.drift)),
+              h('dl', { className: 'dmb-kv' },
+                row(t('analysisSpeedPool'), poolText),
+                row(t('analysisSaturationWeights'), satParts.join('；')),
+                row(t('analysisDesaturated'), desatRows.join('；') || '—'),
+                row(t('analysisDrift'), driftRows.join('；') || '—')));
+          }
+          return { ComparePanel, rankFit, FitPanel, AnalysisNotePanel };
         });
     }
 
@@ -1079,6 +1172,12 @@ window.__ModuleLoader__.load({
               h('option', { value: 'on' }, t('visionOn')), h('option', { value: 'off' }, t('visionOff')));
             const varianceSelect = h('select', { value: options.capabilityVariance === true ? 'on' : 'off', disabled: busy, onChange: (e) => setOption('capabilityVariance', e.target.value === 'on') },
               h('option', { value: 'off' }, t('varianceOff')), h('option', { value: 'on' }, t('varianceOn')));
+            const analysis = options.analysis && typeof options.analysis === 'object' ? options.analysis : {};
+            const analysisValue = (key, fallback) => (typeof analysis[key] === 'boolean' ? analysis[key] : fallback);
+            const setAnalysis = (key, value) => setOption('analysis', { ...analysis, [key]: value });
+            const analysisToggle = (key, labelKey, fallback) => h('label', { key, className: 'dmb-toggle' },
+              h('input', { type: 'checkbox', checked: analysisValue(key, fallback), disabled: busy, onChange: (e) => setAnalysis(key, e.target.checked) }),
+              h('span', null, t(labelKey)));
 
             const fields = h('div', { className: 'dmb-fields' },
               h('label', { className: 'dmb-field' }, t('repeats'), num('repeats', 1, 1, 8)),
@@ -1118,7 +1217,15 @@ window.__ModuleLoader__.load({
               h('div', { className: 'dmb-suites' }, suiteBoxes),
               h('h3', { style: { marginTop: 18 } }, t('options')),
               h('p', { className: 'dmb-hint' }, t('defaultsNote')),
-              fields, actions,
+              fields,
+              h('h3', { style: { marginTop: 18 } }, t('analysisTitle')),
+              h('p', { className: 'dmb-hint' }, t('analysisOptionsHint')),
+              h('div', { className: 'dmb-toggles' },
+                analysisToggle('fit', 'analysisFit', true),
+                analysisToggle('saturationWeights', 'analysisSaturationWeights', false),
+                analysisToggle('autoVariance', 'analysisAutoVariance', true),
+                analysisToggle('drift', 'analysisDrift', true)),
+              actions,
               settingsPath ? h('p', { className: 'dmb-hint', style: { marginTop: 8 } }, `${t('dataDir')}: ${settingsPath}`) : null);
           }
           return { Setup, Options };
@@ -1325,7 +1432,7 @@ window.__ModuleLoader__.load({
         const { API, api } = __clientUse('api');
         const { fmtScore, fmtTime } = __clientUse('format');
         const { BenchGlyph, ExportLink, ContextNote } = __clientUse('primitives');
-        const { ComparePanel, FitPanel } = __clientUse('panels');
+        const { ComparePanel, FitPanel, AnalysisNotePanel } = __clientUse('panels');
         const { Setup, Options } = __clientUse('setup');
         const { TargetTable, TargetDetail } = __clientUse('results');
         const { MIN_SPEED_POOL_FALLBACK } = __clientUse('constants');
@@ -1600,7 +1707,8 @@ window.__ModuleLoader__.load({
                   startError ? h('div', { className: 'dmb-notice dmb-err', role: 'alert' }, startError) : null),
                 current ? h(TargetDetail, { key: current.key, t, target: current, run, onClose: () => setSelectedKey(null) }) : null,
                 (run.targets?.length ?? 0) > 1 ? h(ComparePanel, { t, run }) : null,
-                h(FitPanel, { t, run }));
+                h(FitPanel, { t, run }),
+                h(AnalysisNotePanel, { t, run }));
             } else {
               body = h(React.Fragment, null,
                 options ? h(Setup, { t, catalog, catalogError, selected, setSelected, options, setOption, suites, toggleSuite, busy: starting || running, starting, start, refreshCatalog: loadCatalog, loadingCatalog }) : null,
@@ -1646,7 +1754,7 @@ window.__ModuleLoader__.load({
         const { injectStyles } = __clientUse('style');
         const { BenchGlyph } = __clientUse('primitives');
         const { BenchPage, BundleCard } = __clientUse('page');
-        const { FitPanel, rankFit } = __clientUse('panels');
+        const { FitPanel, rankFit, AnalysisNotePanel } = __clientUse('panels');
 
         const NAMESPACE = 'dsh-model-bench';
         const PANEL_ID = 'dsh-model-bench';
@@ -1707,7 +1815,7 @@ window.__ModuleLoader__.load({
               ctx.slots.inject(slot, () => ctx.slots.register({ name: slot, key, priority: 20, locale: NAMESPACE, inject: () => ({ t }) }, BundleCard));
             }
           }
-          return { apply, BenchPage, BundleCard, BenchGlyph, FitPanel, rankFit };
+          return { apply, BenchPage, BundleCard, BenchGlyph, FitPanel, rankFit, AnalysisNotePanel };
         });
     }
     const __exports = __clientUse('apply');

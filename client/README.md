@@ -18,7 +18,7 @@ node scripts/build-client.mjs --check   # 只校验，不写文件
 | `15-api.js` | `API` 常量与 `api()` 请求封装 | 无 |
 | `20-style.js` | `CSS`、`STYLE_TAG` 与 `injectStyles(ctx)` | 无 |
 | `30-primitives.js` | `BenchGlyph`、`Tag`、`GradeBadge`、`ExportLink`、`TrendChart`、`ContextNote` | `format` |
-| `40-panels.js` | `ComparePanel`、`rankFit`、`FitPanel` | `api`、`format`、`primitives` |
+| `40-panels.js` | `ComparePanel`、`rankFit`、`FitPanel`、`AnalysisNotePanel` | `api`、`format`、`primitives` |
 | `50-setup.js` | `Setup`、`Options` | `format`、`primitives` |
 | `60-results.js` | `TargetTable`、`ProbeRow`、`TrendTab`、`TargetDetail` | `api`、`format`、`primitives`、`constants` |
 | `70-page.js` | `BenchPage`、`BundleCard` | `api`、`format`、`primitives`、`panels`、`setup`、`results`、`constants` |

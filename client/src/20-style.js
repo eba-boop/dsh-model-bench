@@ -123,6 +123,9 @@ __clientDef('style', () => {
     .dmb-context-body{margin-top:5px;padding:7px 10px;border-left:2px solid var(--dsw-alias-border-l2);line-height:1.55}
     .dmb-context-body p{margin:0 0 6px}
     .dmb-context-body p:last-child{margin-bottom:0}
+    .dmb-toggles{display:flex;gap:10px 18px;flex-wrap:wrap;margin:10px 0 14px}
+    .dmb-toggle{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--dsw-alias-label-secondary);cursor:pointer}
+    .dmb-toggle input{accent-color:var(--dsw-alias-brand-primary)}
     .dmb-card.page{padding:16px 18px}
     @media(max-width:640px){.dmb-page{padding-left:12px;padding-right:12px}.dmb-fields{grid-template-columns:repeat(2,minmax(0,1fr))}.dmb-targets{grid-template-columns:1fr}}
   `;

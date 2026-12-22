@@ -1,0 +1,105 @@
+{
+  "id": "legacy-pre-task-c",
+  "schemaVersion": 2,
+  "status": "done",
+  "createdAt": "2026-12-20T10:00:00.000Z",
+  "finishedAt": "2026-12-20T10:01:00.000Z",
+  "options": {
+    "suites": ["capability"],
+    "repeats": 1,
+    "parallelTargets": 1,
+    "effort": "high",
+    "longContextChars": 4000,
+    "codeSeed": 7
+  },
+  "perfProfile": "2026-12-v3",
+  "capabilityProfile": "2026-12-cap-v3",
+  "counts": {
+    "calls": 3,
+    "tokensIn": 120,
+    "cacheReadTokens": 0,
+    "cacheWriteTokens": 0,
+    "tokensOut": 60
+  },
+  "issues": [],
+  "summary": {
+    "finishedAt": "2026-12-20T10:01:00.000Z",
+    "evaluated": 1,
+    "speedPool": {
+      "runs": 0,
+      "tpsSamples": 0,
+      "ttftSamples": 0,
+      "effort": "high",
+      "minSamples": 8,
+      "mode": "history"
+    },
+    "rank": []
+  },
+  "targets": [
+    {
+      "key": "legacy::legacy/model",
+      "provider": "legacy",
+      "model": "legacy/model",
+      "label": "Legacy Model",
+      "effort": "high",
+      "status": "done",
+      "axes": {
+        "capability": 83.3,
+        "speed": null,
+        "stability": 100,
+        "overall": 88.9
+      },
+      "grade": "A",
+      "perf": {
+        "decodeTps": 120,
+        "prefillTTFT": { "S": 400, "M": null, "L": null, "ZH": null },
+        "reasoning": { "reported": false }
+      },
+      "capability": {
+        "score": 83.3,
+        "groups": {
+          "结构化": { "score": 100, "cases": 1 },
+          "数学": { "score": 50, "cases": 1 },
+          "指令遵循": { "score": 100, "cases": 1 }
+        }
+      },
+      "stability": { "score": 100 },
+      "probes": [
+        {
+          "suite": "capability",
+          "case": "json-strict",
+          "label": "json-strict",
+          "group": "结构化",
+          "weight": 2,
+          "ok": true,
+          "score": 1,
+          "scores": [1],
+          "seq": 1
+        },
+        {
+          "suite": "capability",
+          "case": "math-chain",
+          "label": "math-chain",
+          "group": "数学",
+          "weight": 2,
+          "ok": true,
+          "score": 0.5,
+          "scores": [0.5],
+          "seq": 2
+        },
+        {
+          "suite": "capability",
+          "case": "format-exact",
+          "label": "format-exact",
+          "group": "指令遵循",
+          "weight": 2,
+          "ok": true,
+          "score": 1,
+          "scores": [1],
+          "seq": 3
+        }
+      ],
+      "issues": []
+    }
+  ]
+}

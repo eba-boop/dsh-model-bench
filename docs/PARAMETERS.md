@@ -25,6 +25,10 @@
 | `codeSeed` | 每轮随机 | 1–2^32−1，能力用例的种子：非代码参数化题面与代码断言都由它决定，同一 `codeSeed` 复现同一套题面与断言；`capabilityCases` 未传或传 0 时，非代码题按种子 0 生成，代码断言沿用默认值 `20261220`；`run` 启动时若未指定则随机生成并写入 `run.options.codeSeed`，便于事后复跑或排查。归一化统一用 `normalizeSeed`：超界值钳制到 2^32−1，不再用 `>>> 0` 回绕。页面参数区有输入框，填 `0` 或留空表示每轮随机。 |
 | `retry` | 1 | 0–2，瞬时错误（429 / 5xx / 网络抖动 / socket hang up）自动重试次数；超时、取消、校验类错误不重试。界面「参数」区与 `model_bench` 工具均已暴露。 |
 | `capabilityVariance` | false | 能力分方差模式：`weight ≥ 2` 的头部用例重复取 2 次（`score` 取均值，另带 `scores` / `spread` / `scoreRange`，`capability.variance` 汇总）。界面「参数」区与 `model_bench` 工具均已暴露。 |
+| `analysis.fit` | true | 是否计算任务适配推荐与任务类型排名。 |
+| `analysis.saturationWeights` | false | 是否把按历史满分率调整后的用例权重计入能力分与综合分；关闭时仍做饱和分析并获得 `autoVariance` 名单，另计算不入总分的去饱和参考分。 |
+| `analysis.autoVariance` | true | 历史近满分题（满分率 ≥ 80%）是否自动重复采样 2 次取均值；与 `saturationWeights` 独立。 |
+| `analysis.drift` | true | 是否与上一次同口径运行比较能力分（差 > 5 提示可能漂移）。 |
 
 > 配置入口说明：`cordis.patch.yml` 保持 `config: {}`，以上全部选项既可通过插件行 `config.defaults` 持久化（界面「保存为默认参数」走宿主 configEditor 写回），也可在界面「参数」区临时调整或由工具参数传入；`retry`、`capabilityVariance` 无需成为独立顶层插件配置键，`index.js` 的 `normalizeDefaults` 会经 `resolveOptions` 统一归一（默认值来自 `lib/bench.js` 的 `DEFAULT_OPTIONS`，三处一致）。`suites` 为空或缺省时回落到默认三套件（`perf, capability, stability`），`security` 只有显式勾选才启用。插件行配置里另有 `maxConcurrentRuns`（1–4，默认 1，同时运行中的评测数上限，超出时新启动会报错）与 `keepRuns`（1–500，默认 40，历史保留条数）；`autoOpenSidebar` 已移除（客户端从未读取它）。
 

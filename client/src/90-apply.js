@@ -2,7 +2,7 @@ const { api } = __clientUse('api');
 const { injectStyles } = __clientUse('style');
 const { BenchGlyph } = __clientUse('primitives');
 const { BenchPage, BundleCard } = __clientUse('page');
-const { FitPanel, rankFit } = __clientUse('panels');
+const { FitPanel, rankFit, AnalysisNotePanel } = __clientUse('panels');
 
 const NAMESPACE = 'dsh-model-bench';
 const PANEL_ID = 'dsh-model-bench';
@@ -63,5 +63,5 @@ __clientDef('apply', () => {
       ctx.slots.inject(slot, () => ctx.slots.register({ name: slot, key, priority: 20, locale: NAMESPACE, inject: () => ({ t }) }, BundleCard));
     }
   }
-  return { apply, BenchPage, BundleCard, BenchGlyph, FitPanel, rankFit };
+  return { apply, BenchPage, BundleCard, BenchGlyph, FitPanel, rankFit, AnalysisNotePanel };
 });

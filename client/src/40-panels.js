@@ -137,5 +137,51 @@ __clientDef('panels', () => {
           h('td', { className: 'dmb-num' }, i === 0 ? t('fitRankFirst') : (row.gap == null ? '—' : (row.gap === 0 ? '0.0' : `−${row.gap.toFixed(1)}`))),
           h('td', null, row.drivers.map((d) => h('span', { key: d.id, className: 'dmb-fit-driver' }, `${dimLabel(d)} · ${fmtScore(d.score)} · ${t('fitWeight', { weight: Math.round((d.normalizedWeight ?? 0) * 100) })}`)))))))) : h('div', { className: 'dmb-empty' }, t('fitRankEmpty')));
   }
-  return { ComparePanel, rankFit, FitPanel };
+
+  /** 分析说明：展示本次运行实际使用的进阶分析开关、速度池、饱和调整、去饱和参考分与漂移基线。 */
+  function AnalysisNotePanel({ t, run }) {
+    const advanced = run?.advanced;
+    if (!advanced || !advanced.flags) return null;
+    const flags = advanced.flags;
+    const onoff = (v) => (v ? t('analysisOn') : t('analysisOff'));
+    const pill = (key, value) => h('span', { key, className: `dmb-pill${value ? ' dmb-pass' : ''}` }, `${t(key)}：${onoff(value)}`);
+    const targets = (run.targets ?? []).filter((x) => x.status === 'done' || x.status === 'partial');
+    const pool = run.summary?.speedPool;
+    const sat = run.saturation;
+    const sourceLabel = (x) => x.speedSource === 'history' ? t('analysisSpeedSourceHistory') : x.speedSource === 'pairwise' ? t('analysisSpeedSourcePairwise') : t('analysisSpeedSourceNone');
+    const speedSources = targets.map((x) => `${x.label}: ${sourceLabel(x)}`).join('；') || '—';
+    const poolText = pool
+      ? `${t('speedPoolNote', { runs: pool.runs ?? 0, tps: pool.tpsSamples ?? 0, ttft: pool.ttftSamples ?? 0, min: pool.minSamples ?? 8 })} · ${t('analysisSpeedSources', { list: speedSources })}`
+      : '—';
+    const adjusted = (sat?.adjustments ?? []).map((a) => `${a.id}: ${a.from}→${a.to}`).join('；');
+    const receivers = (sat?.redistributed ?? []).map((r) => `${r.id}: ${r.from}→${r.to}`).join('；');
+    const autoList = Array.isArray(sat?.autoVariance) ? sat.autoVariance.join('；') : '';
+    const satParts = sat ? [
+      flags.saturationWeights ? t('analysisSaturationApplied') : t('analysisSaturationReferenceOnly'),
+      t('analysisSaturationAdjusted', { list: adjusted || t('analysisSaturationNone') }),
+      receivers ? t('analysisSaturationRedistributed', { list: receivers }) : null,
+      autoList ? t('analysisAutoSampled', { list: autoList }) : null,
+    ].filter(Boolean) : [t('analysisSaturationNone')];
+    const desatRows = targets.filter((x) => x.capability && x.capability.desaturatedScore != null && x.capability.baseScore != null).map((x) => {
+      const delta = x.capability.desaturatedScore - x.capability.baseScore;
+      return t('analysisDesaturated', { target: x.label, base: fmtScore(x.capability.baseScore), desat: fmtScore(x.capability.desaturatedScore), delta: `${delta > 0 ? '+' : ''}${delta.toFixed(1)}` });
+    });
+    const driftRows = targets.map((x) => {
+      const d = x.drift;
+      if (!d || !d.previousRunId) return t('analysisDriftNone', { target: x.label });
+      return t('analysisDriftLine', { target: x.label, runId: d.previousRunId, previous: fmtScore(d.previous), current: fmtScore(x.axes?.capability), delta: d.delta == null ? '—' : `${d.delta > 0 ? '+' : ''}${d.delta}` });
+    });
+    const row = (label, value) => [h('dt', { key: `${label}:k` }, label), h('dd', { key: `${label}:v` }, value)];
+    return h('div', { className: 'dmb-card dmb-section dmb-analysis' },
+      h('h3', null, t('analysisTitle')),
+      h('div', { className: 'dmb-tags' },
+        pill('analysisFit', flags.fit), pill('analysisSaturationWeights', flags.saturationWeights),
+        pill('analysisAutoVariance', flags.autoVariance), pill('analysisDrift', flags.drift)),
+      h('dl', { className: 'dmb-kv' },
+        row(t('analysisSpeedPool'), poolText),
+        row(t('analysisSaturationWeights'), satParts.join('；')),
+        row(t('analysisDesaturated'), desatRows.join('；') || '—'),
+        row(t('analysisDrift'), driftRows.join('；') || '—')));
+  }
+  return { ComparePanel, rankFit, FitPanel, AnalysisNotePanel };
 });

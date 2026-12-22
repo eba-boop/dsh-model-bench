@@ -2,6 +2,24 @@
 
 针对评审意见做的修复与收紧，原有前后端功能保持不变。当前口径版本：`perfProfile = 2026-12-v3`（v3 起 prefill 新增中文 ZH 档、prefill 与暗号文档同源；v2 历史自动排除出速度池）。
 
+## 第十三轮：任务 C —— 核心评测与进阶分析分层（2026-12-22）
+
+按《dsh-model-bench 优化任务书》任务 C 执行：核心链路只依赖少量模块，任务适配、饱和调权、速度来源、去饱和参考分、漂移等变为可按需关闭、可由原始数据事后重算的缓存；原始探针、逐题 `caseStats`、性能指标与实际生效档位始终完整记录。
+
+| 项 | 位置 | 内容 |
+|---|---|---|
+| 进阶分析门面 | `lib/analyze.js`（新）、`lib/analysis-config.js`（新） | `analyze.js` 对外只导出 `applyAdvanced(run, { history, flags })`、`ADVANCED_VERSION`、`DEFAULT_ANALYSIS_FLAGS`；`fit.js`、`saturation.js` 只由它引用。`run.advanced = { version, flags, computedAt }` 记录版本、四个开关实际取值与计算时间。 |
+| 核心评分拆分 | `lib/bench.js`、`lib/speed-pool.js`（新）、`lib/fit.js`、`lib/saturation.js` | `summarizeRun` 只保留能力/稳定性/安全/速度/综合分与等级；速度池原语移到 `speed-pool.js` 供核心与进阶共用；`bench.js` 不再直接 import `fit.js` / `saturation.js`；`applySaturation` 与 `applyWeights` 分开导出以兼容旧导入。 |
+| 分析开关 | `DEFAULT_OPTIONS.analysis`、`run.js` `resolveOptions`、界面「参数」区、locale | `analysis.fit`（默认 `true`）、`analysis.saturationWeights`（默认 `false`）、`analysis.autoVariance`（默认 `true`）、`analysis.drift`（默认 `true`）。`analyzeSaturation` 在所有模式下照常执行；`autoVariance` 与调权完全独立；`saturationWeights` 关闭时执行与能力分/综合分/排名使用基础权重，开启后调整权重进入能力分与综合分并保留调整明细。 |
+| 去饱和参考分 | `lib/analyze.js`、`client/src/40-panels.js` | 默认配置下额外用 `run.saturation.weights` 对已记录逐题得分（`caseStats` 优先，缺失时由探针 `scores` 聚合）重新汇总，写入 `target.capability.baseScore` / `desaturatedScore` / `desaturatedDelta`；不改写 `capability.score`、axes 或 probes，不重判、不发请求。无历史时与基础能力分相等。 |
+| 读取时补算 | `lib/run.js` `runner.get()`、`lib/store.js` | 旧记录缺少 `run.advanced` 或 `version < ADVANCED_VERSION` 时，用已有原始数据调用 `applyAdvanced` 补算，不写回磁盘、不改 probes/能力分；`toSummary` 增加 `advanced`、`speedSource` 与能力 base/desaturated 字段。旧饱和摘要缺少 `weights` 映射时按调整明细从基础权重还原。 |
+| 结果页分析说明 | `client/src/40-panels.js`（`AnalysisNotePanel`）、`60-results`/`70-page` 接入、`locale/*.json` | 新增「分析说明」区块：四个开关状态、速度池样本数与各目标来源（history / pairwise / none）、饱和题调整前后权重与接收方、自动采样题目、去饱和参考分与基础能力分差值、漂移对比的运行 ID。新增中英 locale 键 22 个（269 → 291），重建 `client.js`。 |
+| 测试与文档 | `test/analysis.test.mjs`（新，6 条）、`test/fixtures/legacy-run.json`（新）、`test/fit.test.mjs`、`test/round8.test.mjs`、`test/round9.test.mjs`、`test/case-banks.test.mjs`、`package.json`、CI、README/docs | 新测试覆盖门面/导入边界、默认基础权重与去饱和参考分、开启调权后的总分/权重明细、`autoVariance` 独立、旧记录补算且不改 probes/能力分、fit/drift 关闭。`round8` 端到端饱和调权用例改为显式 `analysis.saturationWeights: true`；`fit` 测试改走 `applyAdvanced`。README 新增「核心评测与进阶分析」；`docs/PARAMETERS.md` 增补四开关；`docs/METHODOLOGY.md` 记录分层口径；`docs/DEVELOPMENT.md` 更新九个测试与 CI。 |
+
+**历史数据影响**：旧记录无需重跑；读取时补算 `advanced`（默认开关 `saturationWeights:false`），原始 `targets[].probes`、`capability.score` 与 `axes` 保持不变。新 run 的默认能力分从旧版的“历史调权后”改为“基础权重”（横向可比）；需要旧行为时打开 `analysis.saturationWeights`；旧版已完成记录不重算已有 axes，去饱和参考分按可用的逐题数据补出。
+
+**验证（2026-12-22）**：`scripts/build-client.mjs --check` 通过；`smoke`、`regressions` 50、`insights`、`report`、`fit` 15、`round8` 16、`round9` 6、`case-banks` 7、`analysis` 6 全部通过；zh/en 各 **291** 个 UI 键且键集一致；默认计划数仍为 52/59、51/58、纯文本再 −1；旧夹具 `runner.get()` 补算成功且 probes 与 `capability.score` 不变。
+
 ## 第十二轮：README 瘦身、工具简介压缩与口径说明折叠（2026-12-22）
 
 针对“首次使用者打开 README 看到的是方法论、工具简介像长篇机制说明、页面首次打开满屏口径解释”的问题，只做信息架构与展示层收拾，不改变任何评测、判分、采样或请求逻辑，也不改变口径版本。

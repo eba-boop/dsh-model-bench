@@ -76,6 +76,12 @@ __clientDef('setup', () => {
       h('option', { value: 'on' }, t('visionOn')), h('option', { value: 'off' }, t('visionOff')));
     const varianceSelect = h('select', { value: options.capabilityVariance === true ? 'on' : 'off', disabled: busy, onChange: (e) => setOption('capabilityVariance', e.target.value === 'on') },
       h('option', { value: 'off' }, t('varianceOff')), h('option', { value: 'on' }, t('varianceOn')));
+    const analysis = options.analysis && typeof options.analysis === 'object' ? options.analysis : {};
+    const analysisValue = (key, fallback) => (typeof analysis[key] === 'boolean' ? analysis[key] : fallback);
+    const setAnalysis = (key, value) => setOption('analysis', { ...analysis, [key]: value });
+    const analysisToggle = (key, labelKey, fallback) => h('label', { key, className: 'dmb-toggle' },
+      h('input', { type: 'checkbox', checked: analysisValue(key, fallback), disabled: busy, onChange: (e) => setAnalysis(key, e.target.checked) }),
+      h('span', null, t(labelKey)));
 
     const fields = h('div', { className: 'dmb-fields' },
       h('label', { className: 'dmb-field' }, t('repeats'), num('repeats', 1, 1, 8)),
@@ -115,7 +121,15 @@ __clientDef('setup', () => {
       h('div', { className: 'dmb-suites' }, suiteBoxes),
       h('h3', { style: { marginTop: 18 } }, t('options')),
       h('p', { className: 'dmb-hint' }, t('defaultsNote')),
-      fields, actions,
+      fields,
+      h('h3', { style: { marginTop: 18 } }, t('analysisTitle')),
+      h('p', { className: 'dmb-hint' }, t('analysisOptionsHint')),
+      h('div', { className: 'dmb-toggles' },
+        analysisToggle('fit', 'analysisFit', true),
+        analysisToggle('saturationWeights', 'analysisSaturationWeights', false),
+        analysisToggle('autoVariance', 'analysisAutoVariance', true),
+        analysisToggle('drift', 'analysisDrift', true)),
+      actions,
       settingsPath ? h('p', { className: 'dmb-hint', style: { marginTop: 8 } }, `${t('dataDir')}: ${settingsPath}`) : null);
   }
   return { Setup, Options };

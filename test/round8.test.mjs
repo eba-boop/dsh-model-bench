@@ -14,6 +14,7 @@ import { codeCases } from '../lib/code-cases.js';
 import { generateFormatConflict } from '../lib/case-banks.js';
 import { buildPlan, createRunner, resolveOptions } from '../lib/run.js';
 import { summarizeRun, capabilityScore, stabilityScore, runTarget, PERF_PROFILE, MIN_SPEED_POOL } from '../lib/bench.js';
+import { applyAdvanced } from '../lib/analyze.js';
 import { speedPoolKey, percentileOf } from '../lib/fit.js';
 import { runCode } from '../lib/sandbox.js';
 import { RunStore } from '../lib/store.js';
@@ -21,6 +22,13 @@ import { benefit } from './fake-llm.mjs';
 
 let passed = 0;
 const pending = [];
+let summaryRunSeq = 0;
+const summarizeWithAdvanced = (targets, { history = [], effort = 'high' } = {}) => {
+  const summary = summarizeRun(targets, { history, effort });
+  const run = { id: `round8-summary-${++summaryRunSeq}`, status: 'done', perfProfile: PERF_PROFILE, options: { parallelTargets: 1, effort }, targets, summary };
+  applyAdvanced(run, { history });
+  return summary;
+};
 const check = (name, fn) => {
   pending.push((async () => {
     try { await fn(); passed += 1; console.log('  ok  ' + name); } catch (error) { console.error('FAIL  ' + name + ': ' + error.message); process.exitCode = 1; }
@@ -218,7 +226,7 @@ check('speed: history pool preferred when >= MIN_SPEED_POOL; otherwise same-run 
   // 冷启动：无历史、同轮两个目标 → 成对比较
   const a = base(100, 1000, { model: 'a' });
   const b = base(200, 500, { model: 'b' });
-  let s = summarizeRun([a, b], { history: [], effort: 'high' });
+  let s = summarizeWithAdvanced([a, b], { history: [], effort: 'high' });
   assert.equal(a.speedSource, 'pairwise');
   assert.equal(b.speedSource, 'pairwise');
   // 同轮只有 2 个对手（含自己）：较慢者在两个指标上都只有自身并列 → 25；较快者 100
@@ -230,21 +238,21 @@ check('speed: history pool preferred when >= MIN_SPEED_POOL; otherwise same-run 
   assert.equal(a.speedPercentiles.decodeTps, 25);
   // 单个目标、无历史：没有对手 → 速度分仍为 null，不造假
   const solo = base(120, 700, { model: 'solo' });
-  s = summarizeRun([solo], { history: [], effort: 'high' });
+  s = summarizeWithAdvanced([solo], { history: [], effort: 'high' });
   assert.equal(solo.axes.speed, null);
   assert.equal(solo.speedSource, null);
   assert.equal(s.speedPool.mode, 'history');
   // 同轮目标档位/key 不同：不互为对手，各自仍 null
   const mixedA = base(100, 1000, { model: 'x' });
   const mixedB = base(200, 500, { model: 'y', effort: 'low' });
-  summarizeRun([mixedA, mixedB], { history: [], effort: 'high' });
+  summarizeWithAdvanced([mixedA, mixedB], { history: [], effort: 'high' });
   assert.equal(mixedA.axes.speed, null);
   assert.equal(mixedB.axes.speed, null);
   // 历史池足够（8 个样本）时用历史池，不触发 pairwise
   const hist = Array.from({ length: 8 }, (_, i) => ({ id: 'h' + i, status: 'done', perfProfile: PERF_PROFILE, options: { parallelTargets: 1 }, targets: [{ key: 'p::a', provider: 'p', model: 'a', effort: 'high', perf: { decodeTps: 100 + i * 10, prefillTTFT: { S: 500 - i * 10 }, reasoning: { reported: true } } }] }));
   const c = base(150, 600, { model: 'c' });
   const d = base(160, 590, { model: 'd' });
-  s = summarizeRun([c, d], { history: hist, effort: 'high' });
+  s = summarizeWithAdvanced([c, d], { history: hist, effort: 'high' });
   assert.equal(c.speedSource, 'history');
   assert.equal(d.speedSource, 'history');
   assert.equal(s.speedPool.mode, 'history');
@@ -264,17 +272,17 @@ check('speedPoolKey separates reasoning.reported and default-effort semantics; p
   const mk = (id, reported, tps) => ({ id, status: 'done', perfProfile: PERF_PROFILE, options: { parallelTargets: 1 }, targets: [{ key: 'p::m', provider: 'p', model: 'm', effort: 'default', perf: { decodeTps: tps, prefillTTFT: { S: 1000 }, reasoning: { reported } } }] });
   const history = [...Array.from({ length: 8 }, (_, i) => mk('u' + i, true, 100 + i)), ...Array.from({ length: 8 }, (_, i) => mk('r' + i, false, 900 + i))];
   const target = { key: 'p::m', provider: 'p', model: 'm', effort: 'default', status: 'done', perf: { decodeTps: 104, prefillTTFT: { S: 1000 }, reasoning: { reported: true } }, capability: { score: 90 }, stability: { score: 100 } };
-  const s = summarizeRun([target], { history, effort: 'default' });
+  const s = summarizeWithAdvanced([target], { history, effort: 'default' });
   assert.equal(s.speedPool.tpsSamples, 8, 'only the reported=true peers enter the pool');
   // 自己组池为 100..107，104 有 4 个更差 + 1 个并列 → (4+0.5)/8 = 56.3；与 unreported 组（900+）完全隔离
   // speed 是两个指标百分位的均值：decodeTps 56.3、TTFT 50（全并列）→ 53.2
   assert.equal(target.axes.speed, 53.2, 'percentile inside its own group, not inflated by unreported peers');
   // 历史里 reported=false 的目标不会混入：把当前也设为 reported=false 时池变为 8 个 unreported 样本
   const target2 = { ...target, perf: { decodeTps: 904, prefillTTFT: { S: 1000 }, reasoning: { reported: false } } };
-  summarizeRun([target2], { history, effort: 'default' });
+  summarizeWithAdvanced([target2], { history, effort: 'default' });
   assert.equal(target2.axes.speed, 53.2);
   // 若混池，reported=true 的 104 会被 unreported 的 900+ 拉成接近 50 分以上但仍不同；这里额外断言池子只含同组样本
-  const s2 = summarizeRun([target2], { history, effort: 'default' });
+  const s2 = summarizeWithAdvanced([target2], { history, effort: 'default' });
   assert.equal(s2.speedPool.tpsSamples, 8);
 });
 
@@ -360,12 +368,13 @@ check('code-boundary-tags: reference passes every seed; wrong impl that keeps no
   }
   const fake = benefit({ codeSeed: 7 });
   const runner = createRunner({ llm: fake.llm, get: () => undefined }, store);
-  const started = await runner.start({ targets: [{ provider: 'alpha', model: 'alpha/fast' }], options: { suites: ['capability'], repeats: 1, gapMs: 0, timeoutMs: 8000, budgetRequests: 500, longContextChars: 4000, codeSeed: 7 } });
+  const started = await runner.start({ targets: [{ provider: 'alpha', model: 'alpha/fast' }], options: { suites: ['capability'], repeats: 1, gapMs: 0, timeoutMs: 8000, budgetRequests: 500, longContextChars: 4000, codeSeed: 7, analysis: { saturationWeights: true } } });
   let run;
   for (let i = 0; i < 800; i++) { run = runner.get(started.id); if (run && run.status !== 'running' && run.status !== 'cancelling') break; await new Promise((r) => setTimeout(r, 25)); }
   check('end-to-end: run records saturation + capabilityProfile; saturated cases down-weighted; near-full case auto-sampled; summary index carries caseStats', () => {
     assert.equal(run.status, 'done', JSON.stringify(run.issues));
     assert.equal(run.capabilityProfile, CAPABILITY_PROFILE);
+    assert.equal(run.advanced.flags.saturationWeights, true);
     assert.ok(run.saturation && run.saturation.runsUsed === 4, JSON.stringify(run.saturation));
     assert.deepEqual(run.saturation.saturated, ['format-exact', 'json-strict']);
     assert.deepEqual(run.saturation.autoVariance, ['format-constraint']);

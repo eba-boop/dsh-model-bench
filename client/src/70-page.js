@@ -1,7 +1,7 @@
 const { API, api } = __clientUse('api');
 const { fmtScore, fmtTime } = __clientUse('format');
 const { BenchGlyph, ExportLink, ContextNote } = __clientUse('primitives');
-const { ComparePanel, FitPanel } = __clientUse('panels');
+const { ComparePanel, FitPanel, AnalysisNotePanel } = __clientUse('panels');
 const { Setup, Options } = __clientUse('setup');
 const { TargetTable, TargetDetail } = __clientUse('results');
 const { MIN_SPEED_POOL_FALLBACK } = __clientUse('constants');
@@ -276,7 +276,8 @@ __clientDef('page', () => {
           startError ? h('div', { className: 'dmb-notice dmb-err', role: 'alert' }, startError) : null),
         current ? h(TargetDetail, { key: current.key, t, target: current, run, onClose: () => setSelectedKey(null) }) : null,
         (run.targets?.length ?? 0) > 1 ? h(ComparePanel, { t, run }) : null,
-        h(FitPanel, { t, run }));
+        h(FitPanel, { t, run }),
+        h(AnalysisNotePanel, { t, run }));
     } else {
       body = h(React.Fragment, null,
         options ? h(Setup, { t, catalog, catalogError, selected, setSelected, options, setOption, suites, toggleSuite, busy: starting || running, starting, start, refreshCatalog: loadCatalog, loadingCatalog }) : null,

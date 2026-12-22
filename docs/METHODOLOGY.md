@@ -120,6 +120,15 @@
 
 - 计划数随之变化：能力套件 **33 探针 / 37 请求**（`tool-loop` 2 + `tool-loop-revise` 4 + 其余 31 个各 1）；单目标默认三套件（`repeats=2, stabilityRepeats=4, burst=4`）为 **52 探针 / 59 请求**（声明思考档且含 image），未声明思考档为 51/58；纯文本模型视觉探针跳过再 −1 请求。
 
+## 核心评测与进阶分析分层（任务 C）
+
+- 核心 `lib/bench.js` 的 `summarizeRun` 只计算能力分、稳定性分（Wilson 区间）、安全分、速度分、综合分与等级；`index.js`、`run.js`、`bench.js` 不直接引用 `fit.js` / `saturation.js`。
+- 进阶分析统一经门面 `lib/analyze.js`（只导出 `applyAdvanced`、`ADVANCED_VERSION`、`DEFAULT_ANALYSIS_FLAGS`）：任务适配、速度来源徽标与速度百分位、饱和题调权明细、去饱和参考分、漂移检测。速度池原语抽到 `lib/speed-pool.js`，由核心与进阶分析共用。
+- 四个开关：`analysis.fit`（默认开）、`analysis.saturationWeights`（默认关）、`analysis.autoVariance`（默认开）、`analysis.drift`（默认开）。无论 `saturationWeights` 开关如何，`analyzeSaturation` 都照常执行，以得到 `saturated` / `nearFull` / `autoVariance` 与调整后权重；`autoVariance` 独立控制近满分题是否自动采样 2 次。
+- 默认关闭 `saturationWeights` 时，执行与计分使用基础权重，`axes.capability`、综合分、等级与排名都不含历史调权；`applyAdvanced` 另由已记录的 `caseStats`（或探针 `scores`）按调整后权重重汇得到 `target.capability.baseScore` 与 `target.capability.desaturatedScore`，仅作为参考分展示，不改写 `capability.score` 或任何探针。开启后权重进入能力分与综合分，结果与调整明细写入 `run.saturation`。
+- `run.advanced = { version, flags, computedAt }` 记录本次运行实际开关；旧记录缺少 `advanced` 或版本落后时，`runner.get()` 用已有探针/`caseStats`/性能数据现场重算，不重判、不发请求、不改探针与能力分。原始探针、逐题得分、性能指标与实际生效档位始终完整保留。
+- 结果页「分析说明」区块（`AnalysisNotePanel`）展示四个开关、速度池大小与来源（history / pairwise）、饱和题调整前后权重与接收方、去饱和参考分与基础能力分的差值，以及漂移对比的具体运行；不发新请求。
+
 ## 已知限制（完整）
 
 - **渠道≠DSH 路由**：当前 profile 只注册了 `magpie` 路由，六个上游渠道体现在模型 ID 前缀里（`zai/`、`dumate/`、`qwenwork/`、`raccoon/`）。插件按 `provider × model` 逐条评测，因此同款 DeepSeek 在不同渠道会分别出分；不会自动做多出口路由的加权平均。
@@ -129,4 +138,4 @@
 - **宿主适配器不支持 `stop` 参数**：当前 `llm-pi-ai` 明确报 `UNSUPPORTED_OPTION`，该探针会标 `skipped` 并说明原因，不算模型失败。
 - **默认思考档会加长延迟**：Magpie 侧部分模型带默认推理档（如 QwenWork 的 DeepSeek V4.1 Flash 默认思考），单次小请求也要 0.6–2 秒且推理 token 计入输出；比较速度时请固定 `effort` 为显式档位，别用 `default` 横比。
 - **思考档位语义**：`default` 表示不显式传 `reasoningEffort`，不同模型默认档不同；要横向比速度请固定显式档位（仍受各模型是否支持该档位限制）。
-- **页面渲染**：Client 模块可加载、slot 注册生效（侧栏 `dsh-model-bench`、整页 `main`、详情卡片 `plugins.bundle.config`）、两套 locale **269 个键**对齐（构建时把同一份词典内联进 `client.js` 兜底：宿主 `locale.register` 抛错或 `/settings` 未到达时 `t()` 按活动语言查内联词典，不再显示 `fitTask_*` 这类英文键名）、离线渲染函数不抛错；本机无头化/自动化无法读取已登录的桌面窗口，实际页面在明暗主题下的视觉细节请在 GUI 里过目。
+- **页面渲染**：Client 模块可加载、slot 注册生效（侧栏 `dsh-model-bench`、整页 `main`、详情卡片 `plugins.bundle.config`）、两套 locale **291 个键**对齐（构建时把同一份词典内联进 `client.js` 兜底：宿主 `locale.register` 抛错或 `/settings` 未到达时 `t()` 按活动语言查内联词典，不再显示 `fitTask_*` 这类英文键名）、离线渲染函数不抛错；本机无头化/自动化无法读取已登录的桌面窗口，实际页面在明暗主题下的视觉细节请在 GUI 里过目。
