@@ -13,11 +13,14 @@ import { DEFAULT_OPTIONS } from './lib/bench.js';
 import { toMarkdown, toHtml } from './lib/report.js';
 import { uiDictionaries } from './lib/locale.js';
 import { targetHistory, compareTargets } from './lib/insights.js';
+import { estimatePlanCost } from './lib/cost.js';
+import { probeHost } from './lib/host.js';
 
-export const PACKAGE_NAME = '@local/dsh-model-bench';
+export const PACKAGE_NAME = 'dsh-model-bench';
 export const PLUGIN_ID = 'dsh-model-bench';
 export const name = PLUGIN_ID;
 export const inject = ['llm'];
+export const PLUGIN_VERSION = '0.2.0';
 
 function resolveConfig(raw = {}) {
   return {
@@ -57,9 +60,15 @@ function findEntry(editor, packageName, id) {
 export function apply(ctx, config) {
   const logger = ctx.logger ?? console;
   let current = resolveConfig(config);
+  // P2 启动自检：只探测宿主服务能力（不发请求、不联网），供 /api/doctor 与 run.hostInfo 排查兼容性。
+  const startupHost = probeHost(ctx, { version: PLUGIN_VERSION });
   const store = new RunStore(process.env, { keepRuns: current.keepRuns, logger });
   // maxConcurrentRuns 每次启动时读取当前配置（通过 getter），保存配置后即时生效，不会无限并发起 run。
-  const runner = createRunner(ctx, store, { maxConcurrentRuns: () => current.maxConcurrentRuns });
+  const runner = createRunner(ctx, store, {
+    maxConcurrentRuns: () => current.maxConcurrentRuns,
+    hostInfo: startupHost,
+    mirrorSystemPrompt: startupHost.chatTemplate ?? null,
+  });
   logger.info?.(`[${name}] 评测数据目录 ${benchPaths(process.env).root}`);
 
   // 页面里的“默认参数”写回本插件行的 config，用户的 patch 层能长期保留。
@@ -104,6 +113,8 @@ export function apply(ctx, config) {
     compare: (run, keyA, keyB) => compareTargets(run, keyA, keyB),
     // GET /settings 里顺带下发界面词典，客户端启动时注册到宿主 locale。
     locale: () => uiDictionaries(),
+    // P2 宿主自检：宿主版本、各服务能力探测、启动自检时间。
+    doctor: () => ({ ...startupHost, checkedAt: new Date().toISOString(), selfcheck: 'startup-only (no model request)' }),
     // 与真实执行同一份计划：buildPlan 是唯一清单，这里只做汇总。metas 为每个已选目标的声明（efforts + modalities）；
     // 缺省（未知）时按无档位声明计（不含条件档位校验探针），与实际执行一致；声明为纯文本（modalities 不含 image）时
     // 视觉探针 calls=0（计划里保留一条 skipped 探针，与实际执行一致，但不占请求数）。
@@ -112,9 +123,19 @@ export function apply(ctx, config) {
       const metas = Array.isArray(body.metas) && body.metas.length
         ? body.metas.slice(0, 50).map((m) => (m && typeof m === 'object' ? { efforts: Array.isArray(m.efforts) ? m.efforts : [], ...(Array.isArray(m.modalities) ? { modalities: m.modalities } : {}) } : null))
         : null;
-      const count = metas ?? Array.from({ length: Math.max(1, Math.min(50, Math.round(Number(body.targets) || 1))) }, () => null);
+      const routeSource = Array.isArray(body.routes) && body.routes.length
+        ? body.routes
+        : (Array.isArray(body.targets) && typeof body.targets[0] === 'object' ? body.targets : null);
+      const routes = routeSource ? routeSource.slice(0, 50).map((row) => ({ provider: row?.provider ?? null, model: row?.model ?? null })) : null;
+      const count = metas ?? routes ?? Array.from({ length: Math.max(1, Math.min(50, Math.round(Number(body.targets) || 1))) }, () => null);
       let totalProbes = 0, totalRequests = 0, totalInputTokens = 0, totalOutputCapTokens = 0;
-      for (const meta of count) {
+      const costByTarget = [];
+      let estimatedTotal = 0;
+      let pricedTargets = 0;
+      const costCurrencies = new Set();
+      let mixedCurrency = false;
+      for (let i = 0; i < count.length; i += 1) {
+        const meta = count[i];
         const plan = buildPlan(options, meta);
         totalProbes += plan.length;
         totalRequests += plan.reduce((sum, item) => sum + item.calls, 0);
@@ -122,7 +143,28 @@ export function apply(ctx, config) {
           totalInputTokens += item.estimate?.inputTokens ?? 0;
           totalOutputCapTokens += item.estimate?.outputCapTokens ?? 0;
         }
+        const route = routes?.[i] ?? null;
+        const estimate = route ? estimatePlanCost(plan, route, options.pricing) : null;
+        if (estimate) {
+          pricedTargets += 1;
+          estimatedTotal += estimate.cost;
+          if (estimate.currency) costCurrencies.add(estimate.currency);
+          costByTarget.push({ ...route, ...estimate });
+        } else {
+          costByTarget.push({ ...(route ?? { provider: null, model: null }), cost: null, currency: null });
+        }
       }
+      if (costCurrencies.size > 1) mixedCurrency = true;
+      const estimatedCost = {
+        currency: costCurrencies.size ? [...costCurrencies][0] : null,
+        mixedCurrency,
+        total: pricedTargets ? Math.round(estimatedTotal * 1e6) / 1e6 : null,
+        pricedTargets,
+        totalTargets: count.length,
+        byTarget: costByTarget,
+        unit: 'per 1M tokens',
+        note: '按计划输入字符估算与输出 maxTokens 上限估算；实际费用以运行结束 run.cost 为准，未配置价格的目标不估算',
+      };
       const targets = count.length;
       const probes = Math.round(totalProbes / targets);
       const requests = Math.round(totalRequests / targets);
@@ -132,7 +174,7 @@ export function apply(ctx, config) {
         outputCapTokens: Math.round(totalOutputCapTokens / targets),
         totalInputTokens: Math.round(totalInputTokens),
         totalOutputCapTokens: Math.round(totalOutputCapTokens),
-        exact: Boolean(metas), options,
+        exact: Boolean(metas), options, estimatedCost,
       };
     },
   });

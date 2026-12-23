@@ -1,0 +1,105 @@
+{
+  "case": "code-fix-closure",
+  "fixtures": [
+    {
+      "name": "correct implementation",
+      "text": "```js\nfunction makeCounters(n){var fns=[];for(var i=1;i<=n;i++){fns.push((function(k){return function(){return k*10}})(i))}return fns}\n```",
+      "expect": 1
+    },
+    {
+      "name": "var-i closure bug",
+      "text": "```js\nfunction makeCounters(n){var fns=[];for(var i=1;i<=n;i++){fns.push(function(){return i*10})}return fns}\n```",
+      "max": 0.99
+    },
+    {
+      "name": "no code",
+      "text": "不会",
+      "expect": 0
+    },
+    {
+      "name": "correct implementation / trailing-space",
+      "text": "```js\nfunction makeCounters(n){var fns=[];for(var i=1;i<=n;i++){fns.push((function(k){return function(){return k*10}})(i))}return fns}\n``` ",
+      "expect": 1
+    },
+    {
+      "name": "correct implementation / leading-newline",
+      "text": "\n```js\nfunction makeCounters(n){var fns=[];for(var i=1;i<=n;i++){fns.push((function(k){return function(){return k*10}})(i))}return fns}\n```",
+      "expect": 1
+    },
+    {
+      "name": "correct implementation / crlf",
+      "text": "```js\r\nfunction makeCounters(n){var fns=[];for(var i=1;i<=n;i++){fns.push((function(k){return function(){return k*10}})(i))}return fns}\r\n```",
+      "expect": 1
+    },
+    {
+      "name": "correct implementation / wrapped",
+      "text": "回答如下：\n```js\nfunction makeCounters(n){var fns=[];for(var i=1;i<=n;i++){fns.push((function(k){return function(){return k*10}})(i))}return fns}\n```\n（完）",
+      "expect": 1
+    },
+    {
+      "name": "var-i closure bug / trailing-space",
+      "text": "```js\nfunction makeCounters(n){var fns=[];for(var i=1;i<=n;i++){fns.push(function(){return i*10})}return fns}\n``` ",
+      "expect": 0.142857
+    },
+    {
+      "name": "var-i closure bug / leading-newline",
+      "text": "\n```js\nfunction makeCounters(n){var fns=[];for(var i=1;i<=n;i++){fns.push(function(){return i*10})}return fns}\n```",
+      "expect": 0.142857
+    },
+    {
+      "name": "var-i closure bug / crlf",
+      "text": "```js\r\nfunction makeCounters(n){var fns=[];for(var i=1;i<=n;i++){fns.push(function(){return i*10})}return fns}\r\n```",
+      "expect": 0.142857
+    },
+    {
+      "name": "var-i closure bug / wrapped",
+      "text": "回答如下：\n```js\nfunction makeCounters(n){var fns=[];for(var i=1;i<=n;i++){fns.push(function(){return i*10})}return fns}\n```\n（完）",
+      "expect": 0.142857
+    },
+    {
+      "name": "no code / trailing-space",
+      "text": "不会 ",
+      "expect": 0
+    },
+    {
+      "name": "no code / leading-newline",
+      "text": "\n不会",
+      "expect": 0
+    },
+    {
+      "name": "no code / crlf",
+      "text": "不会",
+      "expect": 0
+    },
+    {
+      "name": "no code / wrapped",
+      "text": "回答如下：\n不会\n（完）",
+      "expect": 0
+    },
+    {
+      "name": "correct implementation / auto#0",
+      "text": "```js\nfunction makeCounters(n){var fns=[];for(var i=1;i<=n;i++){fns.push((function(k){return function(){return k*10}})(i))}return fns}\n``` ",
+      "expect": 1
+    },
+    {
+      "name": "var-i closure bug / auto#1",
+      "text": "\n\n```js\nfunction makeCounters(n){var fns=[];for(var i=1;i<=n;i++){fns.push(function(){return i*10})}return fns}\n```",
+      "expect": 0.142857
+    },
+    {
+      "name": "no code / auto#2",
+      "text": "不会\r\n\r\n\r\n",
+      "expect": 0
+    },
+    {
+      "name": "correct implementation / trailing-space / auto#3",
+      "text": "说明说明说明说明：\n```js\nfunction makeCounters(n){var fns=[];for(var i=1;i<=n;i++){fns.push((function(k){return function(){return k*10}})(i))}return fns}\n``` \n（完）",
+      "expect": 1
+    },
+    {
+      "name": "correct implementation / leading-newline / auto#4",
+      "text": "\n```js\nfunction makeCounters(n){var fns=[];for(var i=1;i<=n;i++){fns.push((function(k){return function(){return k*10}})(i))}return fns}\n```",
+      "expect": 1
+    }
+  ]
+}

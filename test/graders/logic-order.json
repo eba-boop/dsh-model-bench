@@ -1,0 +1,105 @@
+{
+  "case": "logic-order",
+  "fixtures": [
+    {
+      "name": "canonical",
+      "text": "最高:E 最矮:G",
+      "expect": 1
+    },
+    {
+      "name": "letter first variant",
+      "text": "E 最高，G 最矮",
+      "expect": 1
+    },
+    {
+      "name": "shi variant with spaces",
+      "text": "最高的是 E；最矮的是 G",
+      "expect": 1
+    },
+    {
+      "name": "markdown bold lines",
+      "text": "**最高：E**\n**最矮：G**",
+      "expect": 1
+    },
+    {
+      "name": "highest only",
+      "text": "最高:E",
+      "expect": 0.5
+    },
+    {
+      "name": "swapped highest and lowest",
+      "text": "最高:G 最矮:E",
+      "expect": 0
+    },
+    {
+      "name": "spanish? unrelated statement",
+      "text": "F 比 G 高",
+      "expect": 0
+    },
+    {
+      "name": "canonical / trailing-space",
+      "text": "最高:E 最矮:G ",
+      "expect": 1
+    },
+    {
+      "name": "canonical / leading-newline",
+      "text": "\n最高:E 最矮:G",
+      "expect": 1
+    },
+    {
+      "name": "canonical / crlf",
+      "text": "最高:E 最矮:G",
+      "expect": 1
+    },
+    {
+      "name": "canonical / wrapped",
+      "text": "回答如下：\n最高:E 最矮:G\n（完）",
+      "expect": 1
+    },
+    {
+      "name": "letter first variant / trailing-space",
+      "text": "E 最高，G 最矮 ",
+      "expect": 1
+    },
+    {
+      "name": "letter first variant / leading-newline",
+      "text": "\nE 最高，G 最矮",
+      "expect": 1
+    },
+    {
+      "name": "letter first variant / crlf",
+      "text": "E 最高，G 最矮",
+      "expect": 1
+    },
+    {
+      "name": "letter first variant / wrapped",
+      "text": "回答如下：\nE 最高，G 最矮\n（完）",
+      "expect": 1
+    },
+    {
+      "name": "shi variant with spaces / trailing-space",
+      "text": "最高的是 E；最矮的是 G ",
+      "expect": 1
+    },
+    {
+      "name": "shi variant with spaces / leading-newline",
+      "text": "\n最高的是 E；最矮的是 G",
+      "expect": 1
+    },
+    {
+      "name": "shi variant with spaces / crlf",
+      "text": "最高的是 E；最矮的是 G",
+      "expect": 1
+    },
+    {
+      "name": "shi variant with spaces / wrapped",
+      "text": "回答如下：\n最高的是 E；最矮的是 G\n（完）",
+      "expect": 1
+    },
+    {
+      "name": "markdown bold lines / trailing-space",
+      "text": "**最高：E**\n**最矮：G** ",
+      "expect": 1
+    }
+  ]
+}

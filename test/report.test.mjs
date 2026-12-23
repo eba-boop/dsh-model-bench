@@ -147,7 +147,7 @@ assert.ok(md.includes('&lt;script&gt;alert(1)&lt;/script&gt;'), 'note 中的 scr
 const tableLines = md.split('\n').filter((line) => line.startsWith('|'));
 assert.ok(tableLines.length >= 4, '应包含表头、分隔行与两个目标行');
 const columnCounts = tableLines.map((line) => splitMdRow(line).length);
-for (const count of columnCounts) assert.equal(count, 11, `总览表列数应为 11，实际 ${count}：${JSON.stringify(columnCounts)}`);
+for (const count of columnCounts) assert.equal(count, 12, `总览表列数应为 12（含 Hard 能力），实际 ${count}：${JSON.stringify(columnCounts)}`);
 assert.ok(tableLines.some((line) => line.includes('目标&lt;script&gt;alert(1)&lt;/script&gt;\\|A<br>B')), '总览表包含转义后的目标标签');
 assert.ok(tableLines.some((line) => line.includes('42.4')), '总览表包含格式化后的 decode 吞吐');
 

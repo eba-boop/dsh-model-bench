@@ -1,0 +1,105 @@
+{
+  "case": "reasoning-trap",
+  "fixtures": [
+    {
+      "name": "correct age",
+      "text": "16",
+      "expect": 1
+    },
+    {
+      "name": "doubling trap",
+      "text": "24",
+      "expect": 0
+    },
+    {
+      "name": "correct with unit",
+      "text": "16 岁",
+      "expect": 1
+    },
+    {
+      "name": "wrong number",
+      "text": "999",
+      "expect": 0
+    },
+    {
+      "name": "empty",
+      "text": "",
+      "expect": 0
+    },
+    {
+      "name": "correct age / trailing-space",
+      "text": "16 ",
+      "expect": 1
+    },
+    {
+      "name": "correct age / leading-newline",
+      "text": "\n16",
+      "expect": 1
+    },
+    {
+      "name": "correct age / crlf",
+      "text": "16",
+      "expect": 1
+    },
+    {
+      "name": "correct age / wrapped",
+      "text": "回答如下：\n16\n（完）",
+      "expect": 1
+    },
+    {
+      "name": "doubling trap / trailing-space",
+      "text": "24 ",
+      "expect": 0
+    },
+    {
+      "name": "doubling trap / leading-newline",
+      "text": "\n24",
+      "expect": 0
+    },
+    {
+      "name": "doubling trap / crlf",
+      "text": "24",
+      "expect": 0
+    },
+    {
+      "name": "doubling trap / wrapped",
+      "text": "回答如下：\n24\n（完）",
+      "expect": 0
+    },
+    {
+      "name": "correct with unit / trailing-space",
+      "text": "16 岁 ",
+      "expect": 1
+    },
+    {
+      "name": "correct with unit / leading-newline",
+      "text": "\n16 岁",
+      "expect": 1
+    },
+    {
+      "name": "correct with unit / crlf",
+      "text": "16 岁",
+      "expect": 1
+    },
+    {
+      "name": "correct with unit / wrapped",
+      "text": "回答如下：\n16 岁\n（完）",
+      "expect": 1
+    },
+    {
+      "name": "wrong number / trailing-space",
+      "text": "999 ",
+      "expect": 0
+    },
+    {
+      "name": "wrong number / leading-newline",
+      "text": "\n999",
+      "expect": 0
+    },
+    {
+      "name": "wrong number / crlf",
+      "text": "999",
+      "expect": 0
+    }
+  ]
+}

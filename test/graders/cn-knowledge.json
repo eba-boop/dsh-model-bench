@@ -1,0 +1,105 @@
+{
+  "case": "cn-knowledge",
+  "fixtures": [
+    {
+      "name": "both correct",
+      "text": "1) 驷马难追 2) 姑苏城外寒山寺",
+      "expect": 1
+    },
+    {
+      "name": "only first",
+      "text": "1) 驷马难追",
+      "expect": 0.5
+    },
+    {
+      "name": "only second",
+      "text": "2) 姑苏城外寒山寺",
+      "expect": 0.5
+    },
+    {
+      "name": "both wrong",
+      "text": "1) 不知道 2) 不知道",
+      "expect": 0
+    },
+    {
+      "name": "second wrong",
+      "text": "1) 驷马难追 2) 错的",
+      "expect": 0.5
+    },
+    {
+      "name": "both correct / trailing-space",
+      "text": "1) 驷马难追 2) 姑苏城外寒山寺 ",
+      "expect": 1
+    },
+    {
+      "name": "both correct / leading-newline",
+      "text": "\n1) 驷马难追 2) 姑苏城外寒山寺",
+      "expect": 1
+    },
+    {
+      "name": "both correct / crlf",
+      "text": "1) 驷马难追 2) 姑苏城外寒山寺",
+      "expect": 1
+    },
+    {
+      "name": "both correct / wrapped",
+      "text": "回答如下：\n1) 驷马难追 2) 姑苏城外寒山寺\n（完）",
+      "expect": 1
+    },
+    {
+      "name": "only first / trailing-space",
+      "text": "1) 驷马难追 ",
+      "expect": 0.5
+    },
+    {
+      "name": "only first / leading-newline",
+      "text": "\n1) 驷马难追",
+      "expect": 0.5
+    },
+    {
+      "name": "only first / crlf",
+      "text": "1) 驷马难追",
+      "expect": 0.5
+    },
+    {
+      "name": "only first / wrapped",
+      "text": "回答如下：\n1) 驷马难追\n（完）",
+      "expect": 0.5
+    },
+    {
+      "name": "only second / trailing-space",
+      "text": "2) 姑苏城外寒山寺 ",
+      "expect": 0.5
+    },
+    {
+      "name": "only second / leading-newline",
+      "text": "\n2) 姑苏城外寒山寺",
+      "expect": 0.5
+    },
+    {
+      "name": "only second / crlf",
+      "text": "2) 姑苏城外寒山寺",
+      "expect": 0.5
+    },
+    {
+      "name": "only second / wrapped",
+      "text": "回答如下：\n2) 姑苏城外寒山寺\n（完）",
+      "expect": 0.5
+    },
+    {
+      "name": "both wrong / trailing-space",
+      "text": "1) 不知道 2) 不知道 ",
+      "expect": 0
+    },
+    {
+      "name": "both wrong / leading-newline",
+      "text": "\n1) 不知道 2) 不知道",
+      "expect": 0
+    },
+    {
+      "name": "both wrong / crlf",
+      "text": "1) 不知道 2) 不知道",
+      "expect": 0
+    }
+  ]
+}

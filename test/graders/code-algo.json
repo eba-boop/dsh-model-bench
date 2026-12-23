@@ -1,0 +1,105 @@
+{
+  "case": "code-algo",
+  "fixtures": [
+    {
+      "name": "correct implementation",
+      "text": "```js\nfunction top2(chars){const m=new Map();for(const c of chars)m.set(c,(m.get(c)||0)+1);return [...m.entries()].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0])).slice(0,2)}\n```",
+      "expect": 1
+    },
+    {
+      "name": "empty array",
+      "text": "```js\nfunction top2(chars){return []}\n```",
+      "max": 0.99
+    },
+    {
+      "name": "no code",
+      "text": "不会",
+      "expect": 0
+    },
+    {
+      "name": "correct implementation / trailing-space",
+      "text": "```js\nfunction top2(chars){const m=new Map();for(const c of chars)m.set(c,(m.get(c)||0)+1);return [...m.entries()].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0])).slice(0,2)}\n``` ",
+      "expect": 1
+    },
+    {
+      "name": "correct implementation / leading-newline",
+      "text": "\n```js\nfunction top2(chars){const m=new Map();for(const c of chars)m.set(c,(m.get(c)||0)+1);return [...m.entries()].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0])).slice(0,2)}\n```",
+      "expect": 1
+    },
+    {
+      "name": "correct implementation / crlf",
+      "text": "```js\r\nfunction top2(chars){const m=new Map();for(const c of chars)m.set(c,(m.get(c)||0)+1);return [...m.entries()].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0])).slice(0,2)}\r\n```",
+      "expect": 1
+    },
+    {
+      "name": "correct implementation / wrapped",
+      "text": "回答如下：\n```js\nfunction top2(chars){const m=new Map();for(const c of chars)m.set(c,(m.get(c)||0)+1);return [...m.entries()].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0])).slice(0,2)}\n```\n（完）",
+      "expect": 1
+    },
+    {
+      "name": "empty array / trailing-space",
+      "text": "```js\nfunction top2(chars){return []}\n``` ",
+      "expect": 0.166667
+    },
+    {
+      "name": "empty array / leading-newline",
+      "text": "\n```js\nfunction top2(chars){return []}\n```",
+      "expect": 0.166667
+    },
+    {
+      "name": "empty array / crlf",
+      "text": "```js\r\nfunction top2(chars){return []}\r\n```",
+      "expect": 0.166667
+    },
+    {
+      "name": "empty array / wrapped",
+      "text": "回答如下：\n```js\nfunction top2(chars){return []}\n```\n（完）",
+      "expect": 0.166667
+    },
+    {
+      "name": "no code / trailing-space",
+      "text": "不会 ",
+      "expect": 0
+    },
+    {
+      "name": "no code / leading-newline",
+      "text": "\n不会",
+      "expect": 0
+    },
+    {
+      "name": "no code / crlf",
+      "text": "不会",
+      "expect": 0
+    },
+    {
+      "name": "no code / wrapped",
+      "text": "回答如下：\n不会\n（完）",
+      "expect": 0
+    },
+    {
+      "name": "correct implementation / auto#0",
+      "text": "```js\nfunction top2(chars){const m=new Map();for(const c of chars)m.set(c,(m.get(c)||0)+1);return [...m.entries()].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0])).slice(0,2)}\n``` ",
+      "expect": 1
+    },
+    {
+      "name": "empty array / auto#1",
+      "text": "\n\n```js\nfunction top2(chars){return []}\n```",
+      "expect": 0.166667
+    },
+    {
+      "name": "no code / auto#2",
+      "text": "不会\r\n\r\n\r\n",
+      "expect": 0
+    },
+    {
+      "name": "correct implementation / trailing-space / auto#3",
+      "text": "说明说明说明说明：\n```js\nfunction top2(chars){const m=new Map();for(const c of chars)m.set(c,(m.get(c)||0)+1);return [...m.entries()].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0])).slice(0,2)}\n``` \n（完）",
+      "expect": 1
+    },
+    {
+      "name": "correct implementation / leading-newline / auto#4",
+      "text": "\n```js\nfunction top2(chars){const m=new Map();for(const c of chars)m.set(c,(m.get(c)||0)+1);return [...m.entries()].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0])).slice(0,2)}\n```",
+      "expect": 1
+    }
+  ]
+}

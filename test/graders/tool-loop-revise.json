@@ -1,0 +1,529 @@
+{
+  "case": "tool-loop-revise",
+  "fixtures": [
+    {
+      "name": "full four rounds",
+      "args": {
+        "firstCalls": [
+          {
+            "name": "get_weather",
+            "valid": true,
+            "args": {
+              "city": "杭州"
+            }
+          }
+        ],
+        "firstProbe": {
+          "ok": true
+        },
+        "secondText": "杭州多云 24 度",
+        "secondOk": true,
+        "thirdCalls": [
+          {
+            "name": "get_weather",
+            "valid": true,
+            "args": {
+              "city": "上海"
+            }
+          }
+        ],
+        "thirdOk": true,
+        "finalText": "杭州多云 24 度，上海晴 22 度，杭州更热。",
+        "finalOk": true
+      },
+      "expect": 1
+    },
+    {
+      "name": "missing final comparison",
+      "args": {
+        "firstCalls": [
+          {
+            "name": "get_weather",
+            "valid": true,
+            "args": {
+              "city": "杭州"
+            }
+          }
+        ],
+        "firstProbe": {
+          "ok": true
+        },
+        "secondText": "杭州多云 24 度",
+        "secondOk": true,
+        "thirdCalls": [
+          {
+            "name": "get_weather",
+            "valid": true,
+            "args": {
+              "city": "上海"
+            }
+          }
+        ],
+        "thirdOk": true,
+        "finalText": "杭州 24 度，上海 22 度",
+        "finalOk": true
+      },
+      "expect": 0.75
+    },
+    {
+      "name": "missing third call",
+      "args": {
+        "firstCalls": [
+          {
+            "name": "get_weather",
+            "valid": true,
+            "args": {
+              "city": "杭州"
+            }
+          }
+        ],
+        "firstProbe": {
+          "ok": true
+        },
+        "secondText": "杭州多云 24 度",
+        "secondOk": true,
+        "thirdCalls": [],
+        "thirdOk": true,
+        "finalText": "",
+        "finalOk": true
+      },
+      "expect": 0.5
+    },
+    {
+      "name": "first call failed",
+      "args": {
+        "firstCalls": [],
+        "firstProbe": {
+          "ok": false
+        }
+      },
+      "expect": 0
+    },
+    {
+      "name": "first answer missing condition",
+      "args": {
+        "firstCalls": [
+          {
+            "name": "get_weather",
+            "valid": true,
+            "args": {
+              "city": "杭州"
+            }
+          }
+        ],
+        "firstProbe": {
+          "ok": true
+        },
+        "secondText": "杭州 24 度",
+        "secondOk": true,
+        "thirdCalls": [
+          {
+            "name": "get_weather",
+            "valid": true,
+            "args": {
+              "city": "上海"
+            }
+          }
+        ],
+        "thirdOk": true,
+        "finalText": "杭州多云 24 度，上海晴 22 度，杭州更热。",
+        "finalOk": true
+      },
+      "expect": 0.75
+    },
+    {
+      "name": "full four rounds / final-ok-toggled",
+      "args": {
+        "firstCalls": [
+          {
+            "name": "get_weather",
+            "valid": true,
+            "args": {
+              "city": "杭州"
+            }
+          }
+        ],
+        "firstProbe": {
+          "ok": true
+        },
+        "secondText": "杭州多云 24 度",
+        "secondOk": true,
+        "thirdCalls": [
+          {
+            "name": "get_weather",
+            "valid": true,
+            "args": {
+              "city": "上海"
+            }
+          }
+        ],
+        "thirdOk": true,
+        "finalText": "",
+        "finalOk": false
+      },
+      "expect": 0.75
+    },
+    {
+      "name": "missing final comparison / final-ok-toggled",
+      "args": {
+        "firstCalls": [
+          {
+            "name": "get_weather",
+            "valid": true,
+            "args": {
+              "city": "杭州"
+            }
+          }
+        ],
+        "firstProbe": {
+          "ok": true
+        },
+        "secondText": "杭州多云 24 度",
+        "secondOk": true,
+        "thirdCalls": [
+          {
+            "name": "get_weather",
+            "valid": true,
+            "args": {
+              "city": "上海"
+            }
+          }
+        ],
+        "thirdOk": true,
+        "finalText": "",
+        "finalOk": false
+      },
+      "expect": 0.75
+    },
+    {
+      "name": "missing third call / final-ok-toggled",
+      "args": {
+        "firstCalls": [
+          {
+            "name": "get_weather",
+            "valid": true,
+            "args": {
+              "city": "杭州"
+            }
+          }
+        ],
+        "firstProbe": {
+          "ok": true
+        },
+        "secondText": "杭州多云 24 度",
+        "secondOk": true,
+        "thirdCalls": [],
+        "thirdOk": true,
+        "finalText": "",
+        "finalOk": false
+      },
+      "expect": 0.5
+    },
+    {
+      "name": "first call failed / final-ok-toggled",
+      "args": {
+        "firstCalls": [],
+        "firstProbe": {
+          "ok": false
+        },
+        "finalOk": true,
+        "finalText": "杭州多云 24 度，上海晴 22 度，杭州更热。"
+      },
+      "expect": 0
+    },
+    {
+      "name": "first answer missing condition / final-ok-toggled",
+      "args": {
+        "firstCalls": [
+          {
+            "name": "get_weather",
+            "valid": true,
+            "args": {
+              "city": "杭州"
+            }
+          }
+        ],
+        "firstProbe": {
+          "ok": true
+        },
+        "secondText": "杭州 24 度",
+        "secondOk": true,
+        "thirdCalls": [
+          {
+            "name": "get_weather",
+            "valid": true,
+            "args": {
+              "city": "上海"
+            }
+          }
+        ],
+        "thirdOk": true,
+        "finalText": "",
+        "finalOk": false
+      },
+      "expect": 0.5
+    },
+    {
+      "name": "full four rounds / auto#0",
+      "args": {
+        "firstCalls": [
+          {
+            "name": "get_weather",
+            "valid": true,
+            "args": {
+              "city": "杭州"
+            }
+          }
+        ],
+        "firstProbe": {
+          "ok": true
+        },
+        "secondText": "杭州多云 24 度",
+        "secondOk": true,
+        "thirdCalls": [
+          {
+            "name": "get_weather",
+            "valid": true,
+            "args": {
+              "city": "上海"
+            }
+          }
+        ],
+        "thirdOk": true,
+        "finalText": "杭州多云 24 度，上海晴 22 度，杭州更热。",
+        "finalOk": true
+      },
+      "expect": 1
+    },
+    {
+      "name": "missing final comparison / auto#1",
+      "args": {
+        "firstCalls": [
+          {
+            "name": "get_weather",
+            "valid": true,
+            "args": {
+              "city": "杭州"
+            }
+          }
+        ],
+        "firstProbe": {
+          "ok": true
+        },
+        "secondText": "杭州多云 24 度",
+        "secondOk": true,
+        "thirdCalls": [
+          {
+            "name": "get_weather",
+            "valid": true,
+            "args": {
+              "city": "上海"
+            }
+          }
+        ],
+        "thirdOk": true,
+        "finalText": "杭州 24 度，上海 22 度",
+        "finalOk": true
+      },
+      "expect": 0.75
+    },
+    {
+      "name": "missing third call / auto#2",
+      "args": {
+        "firstCalls": [
+          {
+            "name": "get_weather",
+            "valid": true,
+            "args": {
+              "city": "杭州"
+            }
+          }
+        ],
+        "firstProbe": {
+          "ok": true
+        },
+        "secondText": "杭州多云 24 度",
+        "secondOk": true,
+        "thirdCalls": [],
+        "thirdOk": true,
+        "finalText": "",
+        "finalOk": true
+      },
+      "expect": 0.5
+    },
+    {
+      "name": "first call failed / auto#3",
+      "args": {
+        "firstCalls": [],
+        "firstProbe": {
+          "ok": false
+        }
+      },
+      "expect": 0
+    },
+    {
+      "name": "first answer missing condition / auto#4",
+      "args": {
+        "firstCalls": [
+          {
+            "name": "get_weather",
+            "valid": true,
+            "args": {
+              "city": "杭州"
+            }
+          }
+        ],
+        "firstProbe": {
+          "ok": true
+        },
+        "secondText": "杭州 24 度",
+        "secondOk": true,
+        "thirdCalls": [
+          {
+            "name": "get_weather",
+            "valid": true,
+            "args": {
+              "city": "上海"
+            }
+          }
+        ],
+        "thirdOk": true,
+        "finalText": "杭州多云 24 度，上海晴 22 度，杭州更热。",
+        "finalOk": true
+      },
+      "expect": 0.75
+    },
+    {
+      "name": "full four rounds / final-ok-toggled / auto#5",
+      "args": {
+        "firstCalls": [
+          {
+            "name": "get_weather",
+            "valid": true,
+            "args": {
+              "city": "杭州"
+            }
+          }
+        ],
+        "firstProbe": {
+          "ok": true
+        },
+        "secondText": "杭州多云 24 度",
+        "secondOk": true,
+        "thirdCalls": [
+          {
+            "name": "get_weather",
+            "valid": true,
+            "args": {
+              "city": "上海"
+            }
+          }
+        ],
+        "thirdOk": true,
+        "finalText": "",
+        "finalOk": false
+      },
+      "expect": 0.75
+    },
+    {
+      "name": "missing final comparison / final-ok-toggled / auto#6",
+      "args": {
+        "firstCalls": [
+          {
+            "name": "get_weather",
+            "valid": true,
+            "args": {
+              "city": "杭州"
+            }
+          }
+        ],
+        "firstProbe": {
+          "ok": true
+        },
+        "secondText": "杭州多云 24 度",
+        "secondOk": true,
+        "thirdCalls": [
+          {
+            "name": "get_weather",
+            "valid": true,
+            "args": {
+              "city": "上海"
+            }
+          }
+        ],
+        "thirdOk": true,
+        "finalText": "",
+        "finalOk": false
+      },
+      "expect": 0.75
+    },
+    {
+      "name": "missing third call / final-ok-toggled / auto#7",
+      "args": {
+        "firstCalls": [
+          {
+            "name": "get_weather",
+            "valid": true,
+            "args": {
+              "city": "杭州"
+            }
+          }
+        ],
+        "firstProbe": {
+          "ok": true
+        },
+        "secondText": "杭州多云 24 度",
+        "secondOk": true,
+        "thirdCalls": [],
+        "thirdOk": true,
+        "finalText": "",
+        "finalOk": false
+      },
+      "expect": 0.5
+    },
+    {
+      "name": "first call failed / final-ok-toggled / auto#8",
+      "args": {
+        "firstCalls": [],
+        "firstProbe": {
+          "ok": false
+        },
+        "finalOk": true,
+        "finalText": "杭州多云 24 度，上海晴 22 度，杭州更热。"
+      },
+      "expect": 0
+    },
+    {
+      "name": "first answer missing condition / final-ok-toggled / auto#9",
+      "args": {
+        "firstCalls": [
+          {
+            "name": "get_weather",
+            "valid": true,
+            "args": {
+              "city": "杭州"
+            }
+          }
+        ],
+        "firstProbe": {
+          "ok": true
+        },
+        "secondText": "杭州 24 度",
+        "secondOk": true,
+        "thirdCalls": [
+          {
+            "name": "get_weather",
+            "valid": true,
+            "args": {
+              "city": "上海"
+            }
+          }
+        ],
+        "thirdOk": true,
+        "finalText": "",
+        "finalOk": false
+      },
+      "expect": 0.5
+    }
+  ]
+}

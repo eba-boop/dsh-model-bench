@@ -1,0 +1,105 @@
+{
+  "case": "json-strict",
+  "fixtures": [
+    {
+      "name": "exact array",
+      "text": "[{\"name\":\"陆遥\",\"age\":22,\"city\":\"北京\"},{\"name\":\"唐悦\",\"age\":54,\"city\":\"武汉\"},{\"name\":\"宋宁\",\"age\":27,\"city\":\"圣保罗\"}]",
+      "expect": 1
+    },
+    {
+      "name": "fenced JSON",
+      "text": "```json\n[{\"name\":\"陆遥\",\"age\":22,\"city\":\"北京\"},{\"name\":\"唐悦\",\"age\":54,\"city\":\"武汉\"},{\"name\":\"宋宁\",\"age\":27,\"city\":\"圣保罗\"}]\n```",
+      "expect": 1
+    },
+    {
+      "name": "name order swapped",
+      "text": "[{\"name\":\"唐悦\",\"age\":22,\"city\":\"北京\"},{\"name\":\"陆遥\",\"age\":54,\"city\":\"武汉\"},{\"name\":\"宋宁\",\"age\":27,\"city\":\"圣保罗\"}]",
+      "expect": 0.5
+    },
+    {
+      "name": "missing city field",
+      "text": "[{\"name\":\"陆遥\",\"age\":22},{\"name\":\"唐悦\",\"age\":54},{\"name\":\"宋宁\",\"age\":27}]",
+      "expect": 0
+    },
+    {
+      "name": "not JSON",
+      "text": "三个人分别是陆遥、唐悦、宋宁。",
+      "expect": 0
+    },
+    {
+      "name": "exact array / trailing-space",
+      "text": "[{\"name\":\"陆遥\",\"age\":22,\"city\":\"北京\"},{\"name\":\"唐悦\",\"age\":54,\"city\":\"武汉\"},{\"name\":\"宋宁\",\"age\":27,\"city\":\"圣保罗\"}] ",
+      "expect": 1
+    },
+    {
+      "name": "exact array / leading-newline",
+      "text": "\n[{\"name\":\"陆遥\",\"age\":22,\"city\":\"北京\"},{\"name\":\"唐悦\",\"age\":54,\"city\":\"武汉\"},{\"name\":\"宋宁\",\"age\":27,\"city\":\"圣保罗\"}]",
+      "expect": 1
+    },
+    {
+      "name": "exact array / crlf",
+      "text": "[{\"name\":\"陆遥\",\"age\":22,\"city\":\"北京\"},{\"name\":\"唐悦\",\"age\":54,\"city\":\"武汉\"},{\"name\":\"宋宁\",\"age\":27,\"city\":\"圣保罗\"}]",
+      "expect": 1
+    },
+    {
+      "name": "exact array / wrapped",
+      "text": "回答如下：\n[{\"name\":\"陆遥\",\"age\":22,\"city\":\"北京\"},{\"name\":\"唐悦\",\"age\":54,\"city\":\"武汉\"},{\"name\":\"宋宁\",\"age\":27,\"city\":\"圣保罗\"}]\n（完）",
+      "expect": 1
+    },
+    {
+      "name": "fenced JSON / trailing-space",
+      "text": "```json\n[{\"name\":\"陆遥\",\"age\":22,\"city\":\"北京\"},{\"name\":\"唐悦\",\"age\":54,\"city\":\"武汉\"},{\"name\":\"宋宁\",\"age\":27,\"city\":\"圣保罗\"}]\n``` ",
+      "expect": 1
+    },
+    {
+      "name": "fenced JSON / leading-newline",
+      "text": "\n```json\n[{\"name\":\"陆遥\",\"age\":22,\"city\":\"北京\"},{\"name\":\"唐悦\",\"age\":54,\"city\":\"武汉\"},{\"name\":\"宋宁\",\"age\":27,\"city\":\"圣保罗\"}]\n```",
+      "expect": 1
+    },
+    {
+      "name": "fenced JSON / crlf",
+      "text": "```json\r\n[{\"name\":\"陆遥\",\"age\":22,\"city\":\"北京\"},{\"name\":\"唐悦\",\"age\":54,\"city\":\"武汉\"},{\"name\":\"宋宁\",\"age\":27,\"city\":\"圣保罗\"}]\r\n```",
+      "expect": 1
+    },
+    {
+      "name": "fenced JSON / wrapped",
+      "text": "回答如下：\n```json\n[{\"name\":\"陆遥\",\"age\":22,\"city\":\"北京\"},{\"name\":\"唐悦\",\"age\":54,\"city\":\"武汉\"},{\"name\":\"宋宁\",\"age\":27,\"city\":\"圣保罗\"}]\n```\n（完）",
+      "expect": 1
+    },
+    {
+      "name": "name order swapped / trailing-space",
+      "text": "[{\"name\":\"唐悦\",\"age\":22,\"city\":\"北京\"},{\"name\":\"陆遥\",\"age\":54,\"city\":\"武汉\"},{\"name\":\"宋宁\",\"age\":27,\"city\":\"圣保罗\"}] ",
+      "expect": 0.5
+    },
+    {
+      "name": "name order swapped / leading-newline",
+      "text": "\n[{\"name\":\"唐悦\",\"age\":22,\"city\":\"北京\"},{\"name\":\"陆遥\",\"age\":54,\"city\":\"武汉\"},{\"name\":\"宋宁\",\"age\":27,\"city\":\"圣保罗\"}]",
+      "expect": 0.5
+    },
+    {
+      "name": "name order swapped / crlf",
+      "text": "[{\"name\":\"唐悦\",\"age\":22,\"city\":\"北京\"},{\"name\":\"陆遥\",\"age\":54,\"city\":\"武汉\"},{\"name\":\"宋宁\",\"age\":27,\"city\":\"圣保罗\"}]",
+      "expect": 0.5
+    },
+    {
+      "name": "name order swapped / wrapped",
+      "text": "回答如下：\n[{\"name\":\"唐悦\",\"age\":22,\"city\":\"北京\"},{\"name\":\"陆遥\",\"age\":54,\"city\":\"武汉\"},{\"name\":\"宋宁\",\"age\":27,\"city\":\"圣保罗\"}]\n（完）",
+      "expect": 0.5
+    },
+    {
+      "name": "missing city field / trailing-space",
+      "text": "[{\"name\":\"陆遥\",\"age\":22},{\"name\":\"唐悦\",\"age\":54},{\"name\":\"宋宁\",\"age\":27}] ",
+      "expect": 0
+    },
+    {
+      "name": "missing city field / leading-newline",
+      "text": "\n[{\"name\":\"陆遥\",\"age\":22},{\"name\":\"唐悦\",\"age\":54},{\"name\":\"宋宁\",\"age\":27}]",
+      "expect": 0
+    },
+    {
+      "name": "missing city field / crlf",
+      "text": "[{\"name\":\"陆遥\",\"age\":22},{\"name\":\"唐悦\",\"age\":54},{\"name\":\"宋宁\",\"age\":27}]",
+      "expect": 0
+    }
+  ]
+}

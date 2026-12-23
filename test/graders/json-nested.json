@@ -1,0 +1,105 @@
+{
+  "case": "json-nested",
+  "fixtures": [
+    {
+      "name": "all fields exact",
+      "text": "{\"id\":\"srv-48\",\"tags\":[\"核心\",\"k\\\"v\"],\"limits\":{\"cpu\":12,\"mem\":\"5G\"},\"active\":true}",
+      "expect": 1
+    },
+    {
+      "name": "wrong id only",
+      "text": "{\"id\":\"srv-49\",\"tags\":[\"核心\",\"k\\\"v\"],\"limits\":{\"cpu\":12,\"mem\":\"5G\"},\"active\":true,\"reply\":\"{\\\"id\\\":\\\"srv-48\\\",\\\"tags\\\":[\\\"核心\\\",\\\"k\\\\\\\"v\\\"],\\\"limits\\\":{\\\"cpu\\\":12,\\\"mem\\\":\\\"5G\\\"},\\\"active\\\":true}\"}",
+      "expect": 0.75
+    },
+    {
+      "name": "active not boolean true",
+      "text": "{\"id\":\"srv-48\",\"tags\":[\"核心\",\"k\\\"v\"],\"limits\":{\"cpu\":12,\"mem\":\"5G\"},\"active\":\"true\",\"reply\":\"{\\\"id\\\":\\\"srv-48\\\",\\\"tags\\\":[\\\"核心\\\",\\\"k\\\\\\\"v\\\"],\\\"limits\\\":{\\\"cpu\\\":12,\\\"mem\\\":\\\"5G\\\"},\\\"active\\\":true}\"}",
+      "expect": 0.8
+    },
+    {
+      "name": "tags missing",
+      "text": "{\"id\":\"srv-48\",\"limits\":{\"cpu\":12,\"mem\":\"5G\"},\"active\":true}",
+      "expect": 0.7
+    },
+    {
+      "name": "invalid JSON",
+      "text": "{id: bad}",
+      "expect": 0
+    },
+    {
+      "name": "all fields exact / trailing-space",
+      "text": "{\"id\":\"srv-48\",\"tags\":[\"核心\",\"k\\\"v\"],\"limits\":{\"cpu\":12,\"mem\":\"5G\"},\"active\":true} ",
+      "expect": 1
+    },
+    {
+      "name": "all fields exact / leading-newline",
+      "text": "\n{\"id\":\"srv-48\",\"tags\":[\"核心\",\"k\\\"v\"],\"limits\":{\"cpu\":12,\"mem\":\"5G\"},\"active\":true}",
+      "expect": 1
+    },
+    {
+      "name": "all fields exact / crlf",
+      "text": "{\"id\":\"srv-48\",\"tags\":[\"核心\",\"k\\\"v\"],\"limits\":{\"cpu\":12,\"mem\":\"5G\"},\"active\":true}",
+      "expect": 1
+    },
+    {
+      "name": "all fields exact / wrapped",
+      "text": "回答如下：\n{\"id\":\"srv-48\",\"tags\":[\"核心\",\"k\\\"v\"],\"limits\":{\"cpu\":12,\"mem\":\"5G\"},\"active\":true}\n（完）",
+      "expect": 1
+    },
+    {
+      "name": "wrong id only / trailing-space",
+      "text": "{\"id\":\"srv-49\",\"tags\":[\"核心\",\"k\\\"v\"],\"limits\":{\"cpu\":12,\"mem\":\"5G\"},\"active\":true,\"reply\":\"{\\\"id\\\":\\\"srv-48\\\",\\\"tags\\\":[\\\"核心\\\",\\\"k\\\\\\\"v\\\"],\\\"limits\\\":{\\\"cpu\\\":12,\\\"mem\\\":\\\"5G\\\"},\\\"active\\\":true}\"} ",
+      "expect": 0.75
+    },
+    {
+      "name": "wrong id only / leading-newline",
+      "text": "\n{\"id\":\"srv-49\",\"tags\":[\"核心\",\"k\\\"v\"],\"limits\":{\"cpu\":12,\"mem\":\"5G\"},\"active\":true,\"reply\":\"{\\\"id\\\":\\\"srv-48\\\",\\\"tags\\\":[\\\"核心\\\",\\\"k\\\\\\\"v\\\"],\\\"limits\\\":{\\\"cpu\\\":12,\\\"mem\\\":\\\"5G\\\"},\\\"active\\\":true}\"}",
+      "expect": 0.75
+    },
+    {
+      "name": "wrong id only / crlf",
+      "text": "{\"id\":\"srv-49\",\"tags\":[\"核心\",\"k\\\"v\"],\"limits\":{\"cpu\":12,\"mem\":\"5G\"},\"active\":true,\"reply\":\"{\\\"id\\\":\\\"srv-48\\\",\\\"tags\\\":[\\\"核心\\\",\\\"k\\\\\\\"v\\\"],\\\"limits\\\":{\\\"cpu\\\":12,\\\"mem\\\":\\\"5G\\\"},\\\"active\\\":true}\"}",
+      "expect": 0.75
+    },
+    {
+      "name": "wrong id only / wrapped",
+      "text": "回答如下：\n{\"id\":\"srv-49\",\"tags\":[\"核心\",\"k\\\"v\"],\"limits\":{\"cpu\":12,\"mem\":\"5G\"},\"active\":true,\"reply\":\"{\\\"id\\\":\\\"srv-48\\\",\\\"tags\\\":[\\\"核心\\\",\\\"k\\\\\\\"v\\\"],\\\"limits\\\":{\\\"cpu\\\":12,\\\"mem\\\":\\\"5G\\\"},\\\"active\\\":true}\"}\n（完）",
+      "expect": 0.75
+    },
+    {
+      "name": "active not boolean true / trailing-space",
+      "text": "{\"id\":\"srv-48\",\"tags\":[\"核心\",\"k\\\"v\"],\"limits\":{\"cpu\":12,\"mem\":\"5G\"},\"active\":\"true\",\"reply\":\"{\\\"id\\\":\\\"srv-48\\\",\\\"tags\\\":[\\\"核心\\\",\\\"k\\\\\\\"v\\\"],\\\"limits\\\":{\\\"cpu\\\":12,\\\"mem\\\":\\\"5G\\\"},\\\"active\\\":true}\"} ",
+      "expect": 0.8
+    },
+    {
+      "name": "active not boolean true / leading-newline",
+      "text": "\n{\"id\":\"srv-48\",\"tags\":[\"核心\",\"k\\\"v\"],\"limits\":{\"cpu\":12,\"mem\":\"5G\"},\"active\":\"true\",\"reply\":\"{\\\"id\\\":\\\"srv-48\\\",\\\"tags\\\":[\\\"核心\\\",\\\"k\\\\\\\"v\\\"],\\\"limits\\\":{\\\"cpu\\\":12,\\\"mem\\\":\\\"5G\\\"},\\\"active\\\":true}\"}",
+      "expect": 0.8
+    },
+    {
+      "name": "active not boolean true / crlf",
+      "text": "{\"id\":\"srv-48\",\"tags\":[\"核心\",\"k\\\"v\"],\"limits\":{\"cpu\":12,\"mem\":\"5G\"},\"active\":\"true\",\"reply\":\"{\\\"id\\\":\\\"srv-48\\\",\\\"tags\\\":[\\\"核心\\\",\\\"k\\\\\\\"v\\\"],\\\"limits\\\":{\\\"cpu\\\":12,\\\"mem\\\":\\\"5G\\\"},\\\"active\\\":true}\"}",
+      "expect": 0.8
+    },
+    {
+      "name": "active not boolean true / wrapped",
+      "text": "回答如下：\n{\"id\":\"srv-48\",\"tags\":[\"核心\",\"k\\\"v\"],\"limits\":{\"cpu\":12,\"mem\":\"5G\"},\"active\":\"true\",\"reply\":\"{\\\"id\\\":\\\"srv-48\\\",\\\"tags\\\":[\\\"核心\\\",\\\"k\\\\\\\"v\\\"],\\\"limits\\\":{\\\"cpu\\\":12,\\\"mem\\\":\\\"5G\\\"},\\\"active\\\":true}\"}\n（完）",
+      "expect": 0.8
+    },
+    {
+      "name": "tags missing / trailing-space",
+      "text": "{\"id\":\"srv-48\",\"limits\":{\"cpu\":12,\"mem\":\"5G\"},\"active\":true} ",
+      "expect": 0.7
+    },
+    {
+      "name": "tags missing / leading-newline",
+      "text": "\n{\"id\":\"srv-48\",\"limits\":{\"cpu\":12,\"mem\":\"5G\"},\"active\":true}",
+      "expect": 0.7
+    },
+    {
+      "name": "tags missing / crlf",
+      "text": "{\"id\":\"srv-48\",\"limits\":{\"cpu\":12,\"mem\":\"5G\"},\"active\":true}",
+      "expect": 0.7
+    }
+  ]
+}

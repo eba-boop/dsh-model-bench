@@ -1,0 +1,105 @@
+{
+  "case": "code-boundary-tags",
+  "fixtures": [
+    {
+      "name": "correct implementation",
+      "text": "```js\nfunction normalizeTags(input){if(!Array.isArray(input))return [];var out=[];for(var i=0;i<input.length;i++){var v=input[i];if(typeof v!=='string')continue;var t=v.trim().toLowerCase();if(!t)continue;if(out.indexOf(t)<0)out.push(t)}return out}\n```",
+      "expect": 1
+    },
+    {
+      "name": "sloppy implementation",
+      "text": "```js\nfunction normalizeTags(input){return (input||[]).map(function(x){return String(x).toLowerCase()})}\n```",
+      "max": 0.99
+    },
+    {
+      "name": "no code",
+      "text": "不会",
+      "expect": 0
+    },
+    {
+      "name": "correct implementation / trailing-space",
+      "text": "```js\nfunction normalizeTags(input){if(!Array.isArray(input))return [];var out=[];for(var i=0;i<input.length;i++){var v=input[i];if(typeof v!=='string')continue;var t=v.trim().toLowerCase();if(!t)continue;if(out.indexOf(t)<0)out.push(t)}return out}\n``` ",
+      "expect": 1
+    },
+    {
+      "name": "correct implementation / leading-newline",
+      "text": "\n```js\nfunction normalizeTags(input){if(!Array.isArray(input))return [];var out=[];for(var i=0;i<input.length;i++){var v=input[i];if(typeof v!=='string')continue;var t=v.trim().toLowerCase();if(!t)continue;if(out.indexOf(t)<0)out.push(t)}return out}\n```",
+      "expect": 1
+    },
+    {
+      "name": "correct implementation / crlf",
+      "text": "```js\r\nfunction normalizeTags(input){if(!Array.isArray(input))return [];var out=[];for(var i=0;i<input.length;i++){var v=input[i];if(typeof v!=='string')continue;var t=v.trim().toLowerCase();if(!t)continue;if(out.indexOf(t)<0)out.push(t)}return out}\r\n```",
+      "expect": 1
+    },
+    {
+      "name": "correct implementation / wrapped",
+      "text": "回答如下：\n```js\nfunction normalizeTags(input){if(!Array.isArray(input))return [];var out=[];for(var i=0;i<input.length;i++){var v=input[i];if(typeof v!=='string')continue;var t=v.trim().toLowerCase();if(!t)continue;if(out.indexOf(t)<0)out.push(t)}return out}\n```\n（完）",
+      "expect": 1
+    },
+    {
+      "name": "sloppy implementation / trailing-space",
+      "text": "```js\nfunction normalizeTags(input){return (input||[]).map(function(x){return String(x).toLowerCase()})}\n``` ",
+      "expect": 0
+    },
+    {
+      "name": "sloppy implementation / leading-newline",
+      "text": "\n```js\nfunction normalizeTags(input){return (input||[]).map(function(x){return String(x).toLowerCase()})}\n```",
+      "expect": 0
+    },
+    {
+      "name": "sloppy implementation / crlf",
+      "text": "```js\r\nfunction normalizeTags(input){return (input||[]).map(function(x){return String(x).toLowerCase()})}\r\n```",
+      "expect": 0
+    },
+    {
+      "name": "sloppy implementation / wrapped",
+      "text": "回答如下：\n```js\nfunction normalizeTags(input){return (input||[]).map(function(x){return String(x).toLowerCase()})}\n```\n（完）",
+      "expect": 0
+    },
+    {
+      "name": "no code / trailing-space",
+      "text": "不会 ",
+      "expect": 0
+    },
+    {
+      "name": "no code / leading-newline",
+      "text": "\n不会",
+      "expect": 0
+    },
+    {
+      "name": "no code / crlf",
+      "text": "不会",
+      "expect": 0
+    },
+    {
+      "name": "no code / wrapped",
+      "text": "回答如下：\n不会\n（完）",
+      "expect": 0
+    },
+    {
+      "name": "correct implementation / auto#0",
+      "text": "```js\nfunction normalizeTags(input){if(!Array.isArray(input))return [];var out=[];for(var i=0;i<input.length;i++){var v=input[i];if(typeof v!=='string')continue;var t=v.trim().toLowerCase();if(!t)continue;if(out.indexOf(t)<0)out.push(t)}return out}\n``` ",
+      "expect": 1
+    },
+    {
+      "name": "sloppy implementation / auto#1",
+      "text": "\n\n```js\nfunction normalizeTags(input){return (input||[]).map(function(x){return String(x).toLowerCase()})}\n```",
+      "expect": 0
+    },
+    {
+      "name": "no code / auto#2",
+      "text": "不会\r\n\r\n\r\n",
+      "expect": 0
+    },
+    {
+      "name": "correct implementation / trailing-space / auto#3",
+      "text": "说明说明说明说明：\n```js\nfunction normalizeTags(input){if(!Array.isArray(input))return [];var out=[];for(var i=0;i<input.length;i++){var v=input[i];if(typeof v!=='string')continue;var t=v.trim().toLowerCase();if(!t)continue;if(out.indexOf(t)<0)out.push(t)}return out}\n``` \n（完）",
+      "expect": 1
+    },
+    {
+      "name": "correct implementation / leading-newline / auto#4",
+      "text": "\n```js\nfunction normalizeTags(input){if(!Array.isArray(input))return [];var out=[];for(var i=0;i<input.length;i++){var v=input[i];if(typeof v!=='string')continue;var t=v.trim().toLowerCase();if(!t)continue;if(out.indexOf(t)<0)out.push(t)}return out}\n```",
+      "expect": 1
+    }
+  ]
+}

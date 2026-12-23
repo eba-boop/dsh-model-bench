@@ -1,0 +1,137 @@
+{
+  "id": "snapshot-run-1",
+  "status": "done",
+  "createdAt": "2026-12-23T00:00:00.000Z",
+  "finishedAt": "2026-12-23T00:01:00.000Z",
+  "perfProfile": "2026-12-v3",
+  "capabilityProfile": "2026-12-cap-v5",
+  "scoreProfile": "2026-12-score-v3",
+  "weightMode": "fixed",
+  "methodologyVersion": "2026-12-v3/2026-12-cap-v5/2026-12-score-v3",
+  "pluginVersion": "0.2.0",
+  "hostVersion": "0.3.0-rc.4",
+  "options": {
+    "suites": ["perf", "capability", "stability"],
+    "repeats": 3,
+    "stabilityRepeats": 4,
+    "burst": 4,
+    "effort": "default",
+    "parallelTargets": 1,
+    "budgetRequests": 800,
+    "longContextChars": 24000
+  },
+  "summary": {
+    "speedPool": {
+      "runs": 3,
+      "tpsSamples": 12,
+      "ttftSamples": 12,
+      "minSamples": 8,
+      "mode": "batch",
+      "batchTargets": 2
+    }
+  },
+  "targets": [
+    {
+      "key": "alpha::alpha/fast",
+      "label": "Alpha Fast",
+      "provider": "alpha",
+      "model": "alpha/fast",
+      "status": "done",
+      "effort": "high",
+      "grade": "A",
+      "axes": { "capability": 88.5, "speed": 75, "stability": 96, "overall": 86.8 },
+      "perf": {
+        "decodeTps": 110.5,
+        "prefillTTFT": { "S": 120, "M": 420, "L": 1800, "ZH": 600 },
+        "itlP50Ms": 18.2,
+        "itlP95Ms": 45.6,
+        "cacheReuse": { "rate": 0.42 },
+        "reasoning": { "reported": true, "rate": 0.31 },
+        "ttftJitter": {
+          "S": { "samples": 3, "spreadMs": 12, "relSpread": 0.1, "stable": true }
+        },
+        "ttftUnstable": false,
+        "ci95": {
+          "level": 0.95,
+          "decodeTps": { "low": 105.2, "high": 116.1, "median": 110.5, "n": 3, "resamples": 2000, "level": 0.95 },
+          "prefillTTFT": {
+            "S": { "low": 118, "high": 123, "median": 120, "n": 3, "resamples": 2000, "level": 0.95 },
+            "M": null,
+            "L": null,
+            "ZH": null
+          }
+        }
+      },
+      "capability": {
+        "score": 88.5,
+        "cases": 2,
+        "groups": {
+          "结构化": { "weight": 2, "gained": 1.5, "cases": 1, "score": 75 },
+          "推理": { "weight": 1.5, "gained": 1.5, "cases": 1, "score": 100 }
+        },
+        "byDifficulty": {
+          "easy": { "cases": 0, "weight": 0, "gained": 0, "score": null },
+          "mid": { "cases": 2, "weight": 3.5, "gained": 3, "score": 85.7 },
+          "hard": { "cases": 0, "weight": 0, "gained": 0, "score": null }
+        },
+        "caseStats": [
+          { "id": "json-strict", "group": "结构化", "difficulty": "mid", "scores": [0.75] },
+          { "id": "logic-trap", "group": "推理", "difficulty": "mid", "scores": [1] }
+        ]
+      },
+      "stability": {
+        "score": 96,
+        "confidence": {
+          "okText": "4/4 → 1.00 [0.51, 1.00]",
+          "exactText": "4/4 → 1.00 [0.51, 1.00]",
+          "gracefulText": "3/3 → 1.00 [0.44, 1.00]"
+        }
+      },
+      "speedSource": "batch",
+      "speedPercentiles": { "decodeTps": 83.3, "prefillTTFT.S": 66.7 },
+      "probes": [
+        {
+          "suite": "capability",
+          "case": "json-strict",
+          "label": "json-strict",
+          "group": "结构化",
+          "weight": 2,
+          "difficulty": "mid",
+          "ok": true,
+          "score": 0.75,
+          "note": "age 顺序错误: 22,54,27",
+          "why": "age 顺序错误: 22,54,27",
+          "parts": { "json": 1, "structure": 1, "name": 1, "age": 0, "city": 1 }
+        },
+        {
+          "suite": "capability",
+          "case": "logic-trap",
+          "label": "logic-trap",
+          "group": "推理",
+          "weight": 1.5,
+          "difficulty": "mid",
+          "ok": true,
+          "score": 1,
+          "note": "正确（7 元，把最后一次买卖价差 3 元当利润的误答已排除）",
+          "why": "正确（7 元，把最后一次买卖价差 3 元当利润的误答已排除）",
+          "parts": { "correct": 1, "wrongTrap": 0 }
+        },
+        {
+          "suite": "capability",
+          "case": "code-lru",
+          "label": "code-lru",
+          "group": "代码",
+          "weight": 2.5,
+          "difficulty": "hard",
+          "ok": true,
+          "score": 0.8,
+          "note": "沙箱 5/5 · t1: got 1, want 2",
+          "why": "沙箱 5/5 · t1: got 1, want 2",
+          "parts": { "functional": 0.8 }
+        }
+      ]
+    }
+  ],
+  "counts": { "calls": 20, "tokensIn": 3000, "tokensOut": 500, "cacheReadTokens": 100, "cacheWriteTokens": 0 },
+  "issues": []
+}

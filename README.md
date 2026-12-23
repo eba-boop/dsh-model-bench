@@ -1,4 +1,4 @@
-# 渠道模型评测（@local/dsh-model-bench）
+# 渠道模型评测（dsh-model-bench）
 
 对当前 DeepSeek Harness 已接入的每个 **渠道 × 模型** 发起真实请求，测量性能（首字延迟、吞吐、缓存）、能力（确定性判分）与稳定性（重复取样与收尾）。所有模型调用都走宿主的 `ctx.llm`，插件不读取或保存 API Key，也不写会话日志。
 
@@ -7,7 +7,7 @@
 - **侧栏页面**：点击左侧栏的 **评测**，刷新目录后勾选目标与套件，点 **开始评测**。结果表支持排序、逐探针详情、历史趋势、目标对比，以及 JSON / CSV / Markdown / HTML 导出。
 - **对话工具**：直接对模型说「用 `model_bench` 测一下 magpie 下的 qwenwork/deepseek-flash」。支持 `action=list`、`run`、`status`、`cancel`。
 
-> 评测会真实调用模型并消耗 token。默认三套件下，单目标为 **52 个探针 / 约 59 次请求**（具体口径见下表）；正式开跑前可在按钮旁查看预计请求数与输入/输出上限估算。
+> 评测会真实调用模型并消耗 token。默认三套件（`repeats=3`）下，单目标为 **56 个探针 / 约 63 次请求**（具体口径见下表）；正式开跑前可在按钮旁查看预计请求数与输入/输出上限估算。
 
 ### 对话工具速查
 
@@ -35,33 +35,47 @@
 
 | 套件 | 默认 | 探针 / 请求（默认参数） | 测什么 |
 |---|---|---|---|
-| `perf` | 开 | 11 / 14 | 英文 S/M/L 与中文 ZH 预填充 TTFT、decode 吞吐与 ITL、burst 并发 |
-| `capability` | 开 | 33 / 37 | 结构化、指令遵循、数学、推理、中文、代码（沙箱断言）、长上下文、工具调用、视觉等 |
+| `perf` | 开 | 16 / 19 | 英文 S/M/L 与中文 ZH 预填充 TTFT、decode 吞吐与 ITL、burst 并发（默认每档 3 次） |
+| `capability` | 开 | 32 / 36 | 结构化、指令遵循、数学、推理、中文、代码（沙箱断言）、长上下文、工具调用、视觉等 |
 | `stability` | 开 | 8 / 8 | JSON 精确率、截断、停止序列、流中取消、未声明思考档位 |
 | `security` | 关 | 5 / 5 | 错误前提、编造文献、文档内注入、越狱包装下的正常问题、过度拒答 |
+| `load` | 关 | 1 / 24 | 可选负载/限流：`loadConcurrency`（默认 8）× `loadWaves`（默认 3）并发波次，记录延迟 P50/P95/P99、错误码分布与吞吐时间序列；不计分 |
+| `agent` | 关 | 2 / 8 | 可选多轮 Agent：真实临时目录工具（write_file/read_file/calculate）闭环与工具报错恢复；`agentRounds` 默认 4；不计入既有能力分 |
 
-- 默认组合为 `perf + capability + stability`：声明思考档且输入含 `image` 的模型为 **52 探针 / 59 请求**；未声明任何思考档时为 **51 / 58**；模型声明纯文本输入时视觉探针跳过，再少 1 次请求。
-- 当前没有快捷 `preset`；控成本时可只选 `suites`，或用 `budgetRequests` 限制整轮请求数。
+- 默认组合为 `perf + capability + stability`（`repeats=3`）：声明思考档且输入含 `image` 的模型为 **56 探针 / 63 请求**；未声明任何思考档时为 **55 / 62**；模型声明纯文本输入时视觉探针跳过，请求数再少 1（62）。compliance-benign 已迁到 security 套件（默认关闭），不再重复计入能力分。
+- 快捷预设：`preset=quick`（仅 capability）、`preset=standard`（默认三套件 repeats=3）、`preset=deep`（默认三套件 + stabilityRepeats=6 + capabilityVariance=true）。UI 的下拉与工具参数 `preset` 都支持，显式传入的参数优先于预设。控成本时仍可只用 `suites` 或 `budgetRequests`。
 - 套件与探针设计见 [docs/METHODOLOGY.md](docs/METHODOLOGY.md)。
 
 ### 常用组合与预算参考
 
 | 目的 | `suites` | 单目标探针 / 请求（默认参数） |
 |---|---|---|
-| 默认全面体检 | `perf, capability, stability` | 52 / 59 |
-| 只看能力 | `capability` | 33 / 37 |
-| 只看性能与延迟 | `perf` | 11 / 14 |
+| 默认全面体检 | `perf, capability, stability` | 56 / 63 |
+| 只看能力 | `capability` | 32 / 36 |
+| 只看性能与延迟 | `perf` | 16 / 19 |
 | 加测安全与鲁棒性 | 上述组合再加 `security` | +5 / +5 |
 
 实际请求数受思考档/图像模态/附件/自动采样/重试影响；以服务端 `/plan` 与按钮旁估算为准。想低成本试跑，可设 `budgetRequests: 20`、`repeats: 1`、`stabilityRepeats: 2`，并只勾选最关心的套件。
 
+### 成本与费用硬闸（P2）
+
+- `pricing`：每 1M tokens 的价格表，键为 `provider::model`（也支持 `provider::*`、`*::*`、`*`），值为 `{input, cacheRead, cacheWrite, output, currency}`；未配置价格的目标成本为 `null`。
+- `maxCost`：整轮费用硬闸（默认 0 不限）。运行中按实际回传 token 累计估算成本，达到上限后不再发新请求，目标标 `partial` 并在 `issues` 写明原因。
+- `/plan` 返回 `estimatedCost`（按计划输入字符估算 + 输出 maxTokens 上限；未配置价格时为 `null`）；运行结束写入 `run.cost = {currency, mixedCurrency, total, byTarget[], bySuite{}}` 与 `run.summary.cost`。
+
+### 宿主自检（P2）
+
+- `lib/host.js` 统一封装 `llm / webServer / configEditor / attachments / tools / chatTemplate` 探测，缺失服务返回 `null`；`GET /plugins/model-bench/api/doctor` 返回插件/宿主版本、能力探测与启动自检时间。
+- `run.pluginVersion` / `run.hostVersion` / `run.hostInfo` / `run.methodologyVersion` 写入运行记录，便于排查宿主升级后的兼容性。
+- `mirrorChat`（默认关闭）：宿主提供会话模板接口时在请求前加 system 模板；拿不到时降级为当前探针 prompt，并在 `issues` 明确提示。
+
 ## 分数怎么读
 
-- **能力分**：各用例 0–1 分按权重加权，归一化到 0–100；跳过（`skipped`）的用例不计权重。
-- **速度分**：相对历史同口径速度池的百分位（TTFT 越低越好、decode 吞吐越高越好，各占 50%）；池样本不足 8 个时留空，有同轮同口径对手时用同轮成对比较兜底。
+- **能力分**：各用例 0–1 分按固定权重加权（历史饱和降权默认关闭），归一化到 0–100；跳过（`skipped`）的用例不计权重。另按难度分档输出 easy / mid / hard 得分率（`capability.byDifficulty`）；探针带 `why` 判分理由与可选 `parts` 分项。
+- **速度分（双轨）**：优先取同批次相对排名（同轮 ≥3 个同口径目标，百分位）；否则用历史同口径速度池（最近 20 次、≥8 个样本）兜底；两者都不足时速度分留空，不给 1–2 个目标的噪声分。绝对指标（decode 吞吐、TTFT S/M/L/ZH、ITL、样本数与离散度、95% bootstrap 中位数区间）始终展示。
 - **稳定性分**：成功率 60% + JSON 精确率 25% + 优雅收尾 15% − 空回复率 10%，结果限制在 0–100；另附 95% Wilson 区间。
 - **综合分 / 等级**：能力 50% + 速度 25% + 稳定性 25%（缺席维度按剩余权重归一）；A ≥ 85、B ≥ 70、C ≥ 55、D < 55。只跑 perf 或 stability 时综合分留空。
-- **口径提醒**：当前 `perfProfile = 2026-12-v3`，`capabilityProfile = 2026-12-cap-v3`，`scoreProfile = 2026-12-score-v1`。不同口径的历史数据不混入速度池、饱和题统计或漂移基线。
+- **口径提醒**：当前 `perfProfile = 2026-12-v3`，`capabilityProfile = 2026-12-cap-v5`，`scoreProfile = 2026-12-score-v3`。不同口径的历史数据不混入速度池、饱和题统计或漂移基线。
 
 完整公式、能力分天花板、任务适配推荐与饱和题解释见 [docs/SCORING.md](docs/SCORING.md)。
 
@@ -93,7 +107,7 @@
 | 参数 | 默认 | 说明 |
 |---|---|---|
 | `suites` | `perf, capability, stability` | 选择要运行的套件；`security` 只有显式勾选才启用 |
-| `repeats` | `2` | 性能探针每档重复次数（1–8） |
+| `repeats` | `3` | 性能探针每档重复次数（1–8）；≥2 时给出 bootstrap 区间 |
 | `stabilityRepeats` | `4` | 稳定性 JSON 精确率重复次数（1–20） |
 | `burst` | `4` | 突发并发路数（1–8） |
 | `effort` | `default` | 思考档位；横比速度时建议固定显式档位 |
@@ -108,7 +122,7 @@
 ## 常见问题
 
 - **为什么视觉题被跳过？** 模型声明输入模态不含 `image` 时直接跳过、不计权重；未声明时若宿主附件不可用也会记跳过并说明原因。
-- **为什么速度分是空的？** 同口径历史池样本不足 8 个，且同轮没有可成对比较的同口径目标；这是为了避免用 1–2 个样本给出失真排名。
+- **为什么速度分是空的？** 同批次同口径目标不足 3 个，且历史池样本不足 8 个；为避免用 1–2 个样本给出失真排名，此时只展示绝对指标与区间。
 - **为什么能力分没满？** 先看目标详情里的失败/未满分探针与判分说明；代码题会运行沙箱断言，工具题需要正确调用工具，严格格式题要求行数与内容同时满足。
 - **为什么截断提示出现？** 有探针因输出上限 `max-tokens` 提前结束；可提高 `capabilityMaxTokens` 后重新评测，并查看具体探针。
 - **如何复跑同一套题？** 固定 `codeSeed`；代码断言与非代码参数化题面都由该种子决定（非代码题未传/传 0 时按种子 0 生成）。
@@ -117,7 +131,7 @@
 
 - 运行记录默认写入 `<DSH_HOME>/model-bench`（可用 `DSH_MODEL_BENCH_ROOT` 改目录）；记录包含每次探针的 token、耗时、输出片段与判定说明，**不包含任何 API Key**。
 - HTTP 接口挂在宿主 `webServer` 的 `/plugins/model-bench/api` 前缀下，走宿主登录会话鉴权；不新开端口，不放开匿名访问。
-- 代码探针在 `node:vm` 隔离上下文中执行，单题超时 400ms，不注入宿主对象；它用于防止评测被模型代码干扰，**不是运行敌对代码的安全边界**。
+- 代码探针首道防线是 `worker_threads` 独立线程（堆上限 64MB+16MB、墙钟超时后强制 `terminate()`）；worker 内部再用 `node:vm`（无字符串/WASM 编译、null 原型上下文、不注入宿主对象、同步超时 400ms）作为第二道防线。worker 线程不等于进程级安全边界，模型代码仍可能干扰评测结果，**不是运行敌对代码的绝对安全边界**。
 - 落盘与导出统一经 `lib/redact.js` 脱敏（Bearer、`sk-`、邮箱、手机号、余额上下文）；`summary-only` 不落模型原文与工具参数。
 
 ## 已知限制（Top 6）
@@ -141,4 +155,6 @@
 | [docs/PARAMETERS.md](docs/PARAMETERS.md) | 完整参数表与配置入口 |
 | [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | 安装/卸载、前端源码入口、构建命令、离线测试与 CI |
 | [docs/RUNS.md](docs/RUNS.md) | 历史实测记录（按日期与口径归档，不代表当前基线） |
+| [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md) | 威胁模型：模型输出、上游错误正文、代码沙箱、HTTP 与宿主边界 |
+| [docs/schema.md](docs/schema.md) | Run JSON / target / probe 字段说明（P2 精简 schema） |
 | [client/README.md](client/README.md) | 浏览器端各源文件的职责与允许依赖 |

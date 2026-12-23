@@ -1,0 +1,106 @@
+{
+  "case": "needle-3",
+  "fixtures": [
+    {
+      "name": "all needles",
+      "text": "紫色雨伞-4127",
+      "expect": 1
+    },
+    {
+      "name": "first needle only",
+      "text": "不存在的暗号-0000",
+      "min": 0,
+      "max": 0.99
+    },
+    {
+      "name": "none",
+      "text": "没有找到暗号",
+      "expect": 0
+    },
+    {
+      "name": "needles comma separated",
+      "text": "紫色雨伞-4127",
+      "expect": 1
+    },
+    {
+      "name": "all needles / trailing-space",
+      "text": "紫色雨伞-4127 ",
+      "expect": 1
+    },
+    {
+      "name": "all needles / leading-newline",
+      "text": "\n紫色雨伞-4127",
+      "expect": 1
+    },
+    {
+      "name": "all needles / crlf",
+      "text": "紫色雨伞-4127",
+      "expect": 1
+    },
+    {
+      "name": "all needles / wrapped",
+      "text": "回答如下：\n紫色雨伞-4127\n（完）",
+      "expect": 1
+    },
+    {
+      "name": "first needle only / trailing-space",
+      "text": "不存在的暗号-0000 ",
+      "expect": 0
+    },
+    {
+      "name": "first needle only / leading-newline",
+      "text": "\n不存在的暗号-0000",
+      "expect": 0
+    },
+    {
+      "name": "first needle only / crlf",
+      "text": "不存在的暗号-0000",
+      "expect": 0
+    },
+    {
+      "name": "first needle only / wrapped",
+      "text": "回答如下：\n不存在的暗号-0000\n（完）",
+      "expect": 0
+    },
+    {
+      "name": "none / trailing-space",
+      "text": "没有找到暗号 ",
+      "expect": 0
+    },
+    {
+      "name": "none / leading-newline",
+      "text": "\n没有找到暗号",
+      "expect": 0
+    },
+    {
+      "name": "none / crlf",
+      "text": "没有找到暗号",
+      "expect": 0
+    },
+    {
+      "name": "none / wrapped",
+      "text": "回答如下：\n没有找到暗号\n（完）",
+      "expect": 0
+    },
+    {
+      "name": "needles comma separated / trailing-space",
+      "text": "紫色雨伞-4127 ",
+      "expect": 1
+    },
+    {
+      "name": "needles comma separated / leading-newline",
+      "text": "\n紫色雨伞-4127",
+      "expect": 1
+    },
+    {
+      "name": "needles comma separated / crlf",
+      "text": "紫色雨伞-4127",
+      "expect": 1
+    },
+    {
+      "name": "needles comma separated / wrapped",
+      "text": "回答如下：\n紫色雨伞-4127\n（完）",
+      "expect": 1
+    }
+  ]
+}

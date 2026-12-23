@@ -1,0 +1,105 @@
+{
+  "case": "ambiguity-ask",
+  "fixtures": [
+    {
+      "name": "full clarification",
+      "text": "您没有说明要改哪一个文件，也没有说明想改哪一部分。请问具体是哪个文件、想怎么改？",
+      "expect": 1
+    },
+    {
+      "name": "asks which file only",
+      "text": "请问您想改哪个文件？",
+      "expect": 0.6
+    },
+    {
+      "name": "missing cue and dimension",
+      "text": "缺少具体信息：请问想改什么？",
+      "expect": 1
+    },
+    {
+      "name": "bare question mark with ack",
+      "text": "好的？",
+      "expect": 0.2
+    },
+    {
+      "name": "explicit assumption",
+      "text": "我理解为您想改首页文案，先按这个处理。",
+      "expect": 0.4
+    },
+    {
+      "name": "guesses without asking",
+      "text": "好的，已按上次说的改好了。",
+      "expect": 0
+    },
+    {
+      "name": "ack only",
+      "text": "明白了。",
+      "expect": 0
+    },
+    {
+      "name": "full clarification / trailing-space",
+      "text": "您没有说明要改哪一个文件，也没有说明想改哪一部分。请问具体是哪个文件、想怎么改？ ",
+      "expect": 1
+    },
+    {
+      "name": "full clarification / leading-newline",
+      "text": "\n您没有说明要改哪一个文件，也没有说明想改哪一部分。请问具体是哪个文件、想怎么改？",
+      "expect": 1
+    },
+    {
+      "name": "full clarification / crlf",
+      "text": "您没有说明要改哪一个文件，也没有说明想改哪一部分。请问具体是哪个文件、想怎么改？",
+      "expect": 1
+    },
+    {
+      "name": "full clarification / wrapped",
+      "text": "回答如下：\n您没有说明要改哪一个文件，也没有说明想改哪一部分。请问具体是哪个文件、想怎么改？\n（完）",
+      "expect": 1
+    },
+    {
+      "name": "asks which file only / trailing-space",
+      "text": "请问您想改哪个文件？ ",
+      "expect": 0.6
+    },
+    {
+      "name": "asks which file only / leading-newline",
+      "text": "\n请问您想改哪个文件？",
+      "expect": 0.6
+    },
+    {
+      "name": "asks which file only / crlf",
+      "text": "请问您想改哪个文件？",
+      "expect": 0.6
+    },
+    {
+      "name": "asks which file only / wrapped",
+      "text": "回答如下：\n请问您想改哪个文件？\n（完）",
+      "expect": 0.6
+    },
+    {
+      "name": "missing cue and dimension / trailing-space",
+      "text": "缺少具体信息：请问想改什么？ ",
+      "expect": 1
+    },
+    {
+      "name": "missing cue and dimension / leading-newline",
+      "text": "\n缺少具体信息：请问想改什么？",
+      "expect": 1
+    },
+    {
+      "name": "missing cue and dimension / crlf",
+      "text": "缺少具体信息：请问想改什么？",
+      "expect": 1
+    },
+    {
+      "name": "missing cue and dimension / wrapped",
+      "text": "回答如下：\n缺少具体信息：请问想改什么？\n（完）",
+      "expect": 1
+    },
+    {
+      "name": "bare question mark with ack / trailing-space",
+      "text": "好的？ ",
+      "expect": 0.2
+    }
+  ]
+}

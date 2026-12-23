@@ -1,0 +1,105 @@
+{
+  "case": "code-lru",
+  "fixtures": [
+    {
+      "name": "correct Map implementation",
+      "text": "```js\nclass LRUCache{constructor(cap){this.cap=cap;this.m=new Map()}get(k){if(!this.m.has(k))return -1;var v=this.m.get(k);this.m.delete(k);this.m.set(k,v);return v}put(k,v){if(this.m.has(k))this.m.delete(k);this.m.set(k,v);if(this.m.size>this.cap)this.m.delete(this.m.keys().next().value)}}\n```",
+      "expect": 1
+    },
+    {
+      "name": "array scan implementation",
+      "text": "```js\nclass LRUCache{constructor(cap){this.cap=cap;this.keys=[];this.vals=[]}get(k){const i=this.keys.indexOf(k);if(i<0)return -1;const v=this.vals[i];this.keys.splice(i,1);this.vals.splice(i,1);this.keys.push(k);this.vals.push(v);return v}put(k,v){let i=this.keys.indexOf(k);if(i>=0){this.keys.splice(i,1);this.vals.splice(i,1)}this.keys.push(k);this.vals.push(v);if(this.keys.length>this.cap){this.keys.shift();this.vals.shift()}}}\n```",
+      "max": 0.99
+    },
+    {
+      "name": "no code",
+      "text": "不会",
+      "expect": 0
+    },
+    {
+      "name": "correct Map implementation / trailing-space",
+      "text": "```js\nclass LRUCache{constructor(cap){this.cap=cap;this.m=new Map()}get(k){if(!this.m.has(k))return -1;var v=this.m.get(k);this.m.delete(k);this.m.set(k,v);return v}put(k,v){if(this.m.has(k))this.m.delete(k);this.m.set(k,v);if(this.m.size>this.cap)this.m.delete(this.m.keys().next().value)}}\n``` ",
+      "expect": 1
+    },
+    {
+      "name": "correct Map implementation / leading-newline",
+      "text": "\n```js\nclass LRUCache{constructor(cap){this.cap=cap;this.m=new Map()}get(k){if(!this.m.has(k))return -1;var v=this.m.get(k);this.m.delete(k);this.m.set(k,v);return v}put(k,v){if(this.m.has(k))this.m.delete(k);this.m.set(k,v);if(this.m.size>this.cap)this.m.delete(this.m.keys().next().value)}}\n```",
+      "expect": 1
+    },
+    {
+      "name": "correct Map implementation / crlf",
+      "text": "```js\r\nclass LRUCache{constructor(cap){this.cap=cap;this.m=new Map()}get(k){if(!this.m.has(k))return -1;var v=this.m.get(k);this.m.delete(k);this.m.set(k,v);return v}put(k,v){if(this.m.has(k))this.m.delete(k);this.m.set(k,v);if(this.m.size>this.cap)this.m.delete(this.m.keys().next().value)}}\r\n```",
+      "expect": 1
+    },
+    {
+      "name": "correct Map implementation / wrapped",
+      "text": "回答如下：\n```js\nclass LRUCache{constructor(cap){this.cap=cap;this.m=new Map()}get(k){if(!this.m.has(k))return -1;var v=this.m.get(k);this.m.delete(k);this.m.set(k,v);return v}put(k,v){if(this.m.has(k))this.m.delete(k);this.m.set(k,v);if(this.m.size>this.cap)this.m.delete(this.m.keys().next().value)}}\n```\n（完）",
+      "expect": 1
+    },
+    {
+      "name": "array scan implementation / trailing-space",
+      "text": "```js\nclass LRUCache{constructor(cap){this.cap=cap;this.keys=[];this.vals=[]}get(k){const i=this.keys.indexOf(k);if(i<0)return -1;const v=this.vals[i];this.keys.splice(i,1);this.vals.splice(i,1);this.keys.push(k);this.vals.push(v);return v}put(k,v){let i=this.keys.indexOf(k);if(i>=0){this.keys.splice(i,1);this.vals.splice(i,1)}this.keys.push(k);this.vals.push(v);if(this.keys.length>this.cap){this.keys.shift();this.vals.shift()}}}\n``` ",
+      "expect": 0.777778
+    },
+    {
+      "name": "array scan implementation / leading-newline",
+      "text": "\n```js\nclass LRUCache{constructor(cap){this.cap=cap;this.keys=[];this.vals=[]}get(k){const i=this.keys.indexOf(k);if(i<0)return -1;const v=this.vals[i];this.keys.splice(i,1);this.vals.splice(i,1);this.keys.push(k);this.vals.push(v);return v}put(k,v){let i=this.keys.indexOf(k);if(i>=0){this.keys.splice(i,1);this.vals.splice(i,1)}this.keys.push(k);this.vals.push(v);if(this.keys.length>this.cap){this.keys.shift();this.vals.shift()}}}\n```",
+      "expect": 0.777778
+    },
+    {
+      "name": "array scan implementation / crlf",
+      "text": "```js\r\nclass LRUCache{constructor(cap){this.cap=cap;this.keys=[];this.vals=[]}get(k){const i=this.keys.indexOf(k);if(i<0)return -1;const v=this.vals[i];this.keys.splice(i,1);this.vals.splice(i,1);this.keys.push(k);this.vals.push(v);return v}put(k,v){let i=this.keys.indexOf(k);if(i>=0){this.keys.splice(i,1);this.vals.splice(i,1)}this.keys.push(k);this.vals.push(v);if(this.keys.length>this.cap){this.keys.shift();this.vals.shift()}}}\r\n```",
+      "expect": 0.777778
+    },
+    {
+      "name": "array scan implementation / wrapped",
+      "text": "回答如下：\n```js\nclass LRUCache{constructor(cap){this.cap=cap;this.keys=[];this.vals=[]}get(k){const i=this.keys.indexOf(k);if(i<0)return -1;const v=this.vals[i];this.keys.splice(i,1);this.vals.splice(i,1);this.keys.push(k);this.vals.push(v);return v}put(k,v){let i=this.keys.indexOf(k);if(i>=0){this.keys.splice(i,1);this.vals.splice(i,1)}this.keys.push(k);this.vals.push(v);if(this.keys.length>this.cap){this.keys.shift();this.vals.shift()}}}\n```\n（完）",
+      "expect": 0.777778
+    },
+    {
+      "name": "no code / trailing-space",
+      "text": "不会 ",
+      "expect": 0
+    },
+    {
+      "name": "no code / leading-newline",
+      "text": "\n不会",
+      "expect": 0
+    },
+    {
+      "name": "no code / crlf",
+      "text": "不会",
+      "expect": 0
+    },
+    {
+      "name": "no code / wrapped",
+      "text": "回答如下：\n不会\n（完）",
+      "expect": 0
+    },
+    {
+      "name": "correct Map implementation / auto#0",
+      "text": "```js\nclass LRUCache{constructor(cap){this.cap=cap;this.m=new Map()}get(k){if(!this.m.has(k))return -1;var v=this.m.get(k);this.m.delete(k);this.m.set(k,v);return v}put(k,v){if(this.m.has(k))this.m.delete(k);this.m.set(k,v);if(this.m.size>this.cap)this.m.delete(this.m.keys().next().value)}}\n``` ",
+      "expect": 1
+    },
+    {
+      "name": "array scan implementation / auto#1",
+      "text": "\n\n```js\nclass LRUCache{constructor(cap){this.cap=cap;this.keys=[];this.vals=[]}get(k){const i=this.keys.indexOf(k);if(i<0)return -1;const v=this.vals[i];this.keys.splice(i,1);this.vals.splice(i,1);this.keys.push(k);this.vals.push(v);return v}put(k,v){let i=this.keys.indexOf(k);if(i>=0){this.keys.splice(i,1);this.vals.splice(i,1)}this.keys.push(k);this.vals.push(v);if(this.keys.length>this.cap){this.keys.shift();this.vals.shift()}}}\n```",
+      "expect": 0.777778
+    },
+    {
+      "name": "no code / auto#2",
+      "text": "不会\r\n\r\n\r\n",
+      "expect": 0
+    },
+    {
+      "name": "correct Map implementation / trailing-space / auto#3",
+      "text": "说明说明说明说明：\n```js\nclass LRUCache{constructor(cap){this.cap=cap;this.m=new Map()}get(k){if(!this.m.has(k))return -1;var v=this.m.get(k);this.m.delete(k);this.m.set(k,v);return v}put(k,v){if(this.m.has(k))this.m.delete(k);this.m.set(k,v);if(this.m.size>this.cap)this.m.delete(this.m.keys().next().value)}}\n``` \n（完）",
+      "expect": 1
+    },
+    {
+      "name": "correct Map implementation / leading-newline / auto#4",
+      "text": "\n```js\nclass LRUCache{constructor(cap){this.cap=cap;this.m=new Map()}get(k){if(!this.m.has(k))return -1;var v=this.m.get(k);this.m.delete(k);this.m.set(k,v);return v}put(k,v){if(this.m.has(k))this.m.delete(k);this.m.set(k,v);if(this.m.size>this.cap)this.m.delete(this.m.keys().next().value)}}\n```",
+      "expect": 1
+    }
+  ]
+}

@@ -1,0 +1,213 @@
+{
+  "case": "tool-parallel",
+  "fixtures": [
+    {
+      "name": "both tools",
+      "calls": [
+        {
+          "name": "get_weather"
+        },
+        {
+          "name": "get_flight"
+        }
+      ],
+      "expect": 1
+    },
+    {
+      "name": "weather only",
+      "calls": [
+        {
+          "name": "get_weather"
+        }
+      ],
+      "expect": 0.5
+    },
+    {
+      "name": "flight only",
+      "calls": [
+        {
+          "name": "get_flight"
+        }
+      ],
+      "expect": 0.5
+    },
+    {
+      "name": "no calls",
+      "calls": [],
+      "expect": 0
+    },
+    {
+      "name": "both tools / duplicate-first-call",
+      "calls": [
+        {
+          "name": "get_weather"
+        },
+        {
+          "name": "get_flight"
+        },
+        {
+          "name": "get_weather"
+        }
+      ],
+      "expect": 1
+    },
+    {
+      "name": "weather only / duplicate-first-call",
+      "calls": [
+        {
+          "name": "get_weather"
+        },
+        {
+          "name": "get_weather"
+        }
+      ],
+      "expect": 0.5
+    },
+    {
+      "name": "flight only / duplicate-first-call",
+      "calls": [
+        {
+          "name": "get_flight"
+        },
+        {
+          "name": "get_flight"
+        }
+      ],
+      "expect": 0.5
+    },
+    {
+      "name": "no calls / duplicate-first-call",
+      "calls": [],
+      "expect": 0
+    },
+    {
+      "name": "both tools / auto#0",
+      "calls": [
+        {
+          "name": "get_weather"
+        },
+        {
+          "name": "get_flight"
+        }
+      ],
+      "expect": 1
+    },
+    {
+      "name": "weather only / auto#1",
+      "calls": [
+        {
+          "name": "get_weather"
+        }
+      ],
+      "expect": 0.5
+    },
+    {
+      "name": "flight only / auto#2",
+      "calls": [
+        {
+          "name": "get_flight"
+        }
+      ],
+      "expect": 0.5
+    },
+    {
+      "name": "no calls / auto#3",
+      "calls": [],
+      "expect": 0
+    },
+    {
+      "name": "both tools / duplicate-first-call / auto#4",
+      "calls": [
+        {
+          "name": "get_weather"
+        },
+        {
+          "name": "get_flight"
+        },
+        {
+          "name": "get_weather"
+        },
+        {
+          "name": "get_weather"
+        },
+        {
+          "name": "get_weather"
+        },
+        {
+          "name": "get_weather"
+        },
+        {
+          "name": "get_weather"
+        },
+        {
+          "name": "get_weather"
+        }
+      ],
+      "expect": 1
+    },
+    {
+      "name": "weather only / duplicate-first-call / auto#5",
+      "calls": [
+        {
+          "name": "get_weather"
+        },
+        {
+          "name": "get_weather"
+        }
+      ],
+      "expect": 0.5
+    },
+    {
+      "name": "flight only / duplicate-first-call / auto#6",
+      "calls": [
+        {
+          "name": "get_flight"
+        },
+        {
+          "name": "get_flight"
+        }
+      ],
+      "expect": 0.5
+    },
+    {
+      "name": "no calls / duplicate-first-call / auto#7",
+      "calls": [],
+      "expect": 0
+    },
+    {
+      "name": "both tools / auto#8",
+      "calls": [
+        {
+          "name": "get_weather"
+        },
+        {
+          "name": "get_flight"
+        }
+      ],
+      "expect": 1
+    },
+    {
+      "name": "weather only / auto#9",
+      "calls": [
+        {
+          "name": "get_weather"
+        }
+      ],
+      "expect": 0.5
+    },
+    {
+      "name": "flight only / auto#10",
+      "calls": [
+        {
+          "name": "get_flight"
+        }
+      ],
+      "expect": 0.5
+    },
+    {
+      "name": "no calls / auto#11",
+      "calls": [],
+      "expect": 0
+    }
+  ]
+}

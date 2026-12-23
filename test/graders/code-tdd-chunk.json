@@ -1,0 +1,105 @@
+{
+  "case": "code-tdd-chunk",
+  "fixtures": [
+    {
+      "name": "correct implementation",
+      "text": "```js\nfunction chunk(arr,size){var out=[];for(var i=0;i<arr.length;i+=size)out.push(arr.slice(i,i+size));return out}\n```",
+      "expect": 1
+    },
+    {
+      "name": "empty output",
+      "text": "```js\nfunction chunk(arr,size){return []}\n```",
+      "max": 0.99
+    },
+    {
+      "name": "no code",
+      "text": "不会",
+      "expect": 0
+    },
+    {
+      "name": "correct implementation / trailing-space",
+      "text": "```js\nfunction chunk(arr,size){var out=[];for(var i=0;i<arr.length;i+=size)out.push(arr.slice(i,i+size));return out}\n``` ",
+      "expect": 1
+    },
+    {
+      "name": "correct implementation / leading-newline",
+      "text": "\n```js\nfunction chunk(arr,size){var out=[];for(var i=0;i<arr.length;i+=size)out.push(arr.slice(i,i+size));return out}\n```",
+      "expect": 1
+    },
+    {
+      "name": "correct implementation / crlf",
+      "text": "```js\r\nfunction chunk(arr,size){var out=[];for(var i=0;i<arr.length;i+=size)out.push(arr.slice(i,i+size));return out}\r\n```",
+      "expect": 1
+    },
+    {
+      "name": "correct implementation / wrapped",
+      "text": "回答如下：\n```js\nfunction chunk(arr,size){var out=[];for(var i=0;i<arr.length;i+=size)out.push(arr.slice(i,i+size));return out}\n```\n（完）",
+      "expect": 1
+    },
+    {
+      "name": "empty output / trailing-space",
+      "text": "```js\nfunction chunk(arr,size){return []}\n``` ",
+      "expect": 0.142857
+    },
+    {
+      "name": "empty output / leading-newline",
+      "text": "\n```js\nfunction chunk(arr,size){return []}\n```",
+      "expect": 0.142857
+    },
+    {
+      "name": "empty output / crlf",
+      "text": "```js\r\nfunction chunk(arr,size){return []}\r\n```",
+      "expect": 0.142857
+    },
+    {
+      "name": "empty output / wrapped",
+      "text": "回答如下：\n```js\nfunction chunk(arr,size){return []}\n```\n（完）",
+      "expect": 0.142857
+    },
+    {
+      "name": "no code / trailing-space",
+      "text": "不会 ",
+      "expect": 0
+    },
+    {
+      "name": "no code / leading-newline",
+      "text": "\n不会",
+      "expect": 0
+    },
+    {
+      "name": "no code / crlf",
+      "text": "不会",
+      "expect": 0
+    },
+    {
+      "name": "no code / wrapped",
+      "text": "回答如下：\n不会\n（完）",
+      "expect": 0
+    },
+    {
+      "name": "correct implementation / auto#0",
+      "text": "```js\nfunction chunk(arr,size){var out=[];for(var i=0;i<arr.length;i+=size)out.push(arr.slice(i,i+size));return out}\n``` ",
+      "expect": 1
+    },
+    {
+      "name": "empty output / auto#1",
+      "text": "\n\n```js\nfunction chunk(arr,size){return []}\n```",
+      "expect": 0.142857
+    },
+    {
+      "name": "no code / auto#2",
+      "text": "不会\r\n\r\n\r\n",
+      "expect": 0
+    },
+    {
+      "name": "correct implementation / trailing-space / auto#3",
+      "text": "说明说明说明说明：\n```js\nfunction chunk(arr,size){var out=[];for(var i=0;i<arr.length;i+=size)out.push(arr.slice(i,i+size));return out}\n``` \n（完）",
+      "expect": 1
+    },
+    {
+      "name": "correct implementation / leading-newline / auto#4",
+      "text": "\n```js\nfunction chunk(arr,size){var out=[];for(var i=0;i<arr.length;i+=size)out.push(arr.slice(i,i+size));return out}\n```",
+      "expect": 1
+    }
+  ]
+}

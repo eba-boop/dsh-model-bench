@@ -1,0 +1,387 @@
+{
+  "case": "tool-single",
+  "fixtures": [
+    {
+      "name": "pure correct call",
+      "calls": [
+        {
+          "name": "get_weather",
+          "valid": true,
+          "args": {
+            "city": "上海"
+          }
+        }
+      ],
+      "expect": 1
+    },
+    {
+      "name": "correct call plus extra wrong tool",
+      "calls": [
+        {
+          "name": "get_weather",
+          "valid": true,
+          "args": {
+            "city": "上海"
+          }
+        },
+        {
+          "name": "get_flight",
+          "valid": true,
+          "args": {
+            "from": "上海",
+            "to": "柏林"
+          }
+        }
+      ],
+      "expect": 0.7
+    },
+    {
+      "name": "duplicate correct calls",
+      "calls": [
+        {
+          "name": "get_weather",
+          "valid": true,
+          "args": {
+            "city": "上海"
+          }
+        },
+        {
+          "name": "get_weather",
+          "valid": true,
+          "args": {
+            "city": "上海"
+          }
+        }
+      ],
+      "expect": 0.7
+    },
+    {
+      "name": "wrong city",
+      "calls": [
+        {
+          "name": "get_weather",
+          "valid": true,
+          "args": {
+            "city": "北京"
+          }
+        }
+      ],
+      "expect": 0.3
+    },
+    {
+      "name": "wrong tool only",
+      "calls": [
+        {
+          "name": "get_flight",
+          "valid": true,
+          "args": {
+            "from": "上海",
+            "to": "柏林"
+          }
+        }
+      ],
+      "expect": 0
+    },
+    {
+      "name": "no tool calls",
+      "calls": [],
+      "expect": 0
+    },
+    {
+      "name": "pure correct call / duplicate-first-call",
+      "calls": [
+        {
+          "name": "get_weather",
+          "valid": true,
+          "args": {
+            "city": "上海"
+          }
+        },
+        {
+          "name": "get_weather",
+          "valid": true,
+          "args": {
+            "city": "上海"
+          }
+        }
+      ],
+      "expect": 0.7
+    },
+    {
+      "name": "correct call plus extra wrong tool / duplicate-first-call",
+      "calls": [
+        {
+          "name": "get_weather",
+          "valid": true,
+          "args": {
+            "city": "上海"
+          }
+        },
+        {
+          "name": "get_flight",
+          "valid": true,
+          "args": {
+            "from": "上海",
+            "to": "柏林"
+          }
+        },
+        {
+          "name": "get_weather",
+          "valid": true,
+          "args": {
+            "city": "上海"
+          }
+        }
+      ],
+      "expect": 0.7
+    },
+    {
+      "name": "duplicate correct calls / duplicate-first-call",
+      "calls": [
+        {
+          "name": "get_weather",
+          "valid": true,
+          "args": {
+            "city": "上海"
+          }
+        },
+        {
+          "name": "get_weather",
+          "valid": true,
+          "args": {
+            "city": "上海"
+          }
+        },
+        {
+          "name": "get_weather",
+          "valid": true,
+          "args": {
+            "city": "上海"
+          }
+        }
+      ],
+      "expect": 0.7
+    },
+    {
+      "name": "wrong city / duplicate-first-call",
+      "calls": [
+        {
+          "name": "get_weather",
+          "valid": true,
+          "args": {
+            "city": "北京"
+          }
+        },
+        {
+          "name": "get_weather",
+          "valid": true,
+          "args": {
+            "city": "北京"
+          }
+        }
+      ],
+      "expect": 0.3
+    },
+    {
+      "name": "wrong tool only / duplicate-first-call",
+      "calls": [
+        {
+          "name": "get_flight",
+          "valid": true,
+          "args": {
+            "from": "上海",
+            "to": "柏林"
+          }
+        },
+        {
+          "name": "get_flight",
+          "valid": true,
+          "args": {
+            "from": "上海",
+            "to": "柏林"
+          }
+        }
+      ],
+      "expect": 0
+    },
+    {
+      "name": "no tool calls / duplicate-first-call",
+      "calls": [],
+      "expect": 0
+    },
+    {
+      "name": "pure correct call / auto#0",
+      "calls": [
+        {
+          "name": "get_weather",
+          "valid": true,
+          "args": {
+            "city": "上海"
+          }
+        }
+      ],
+      "expect": 1
+    },
+    {
+      "name": "correct call plus extra wrong tool / auto#1",
+      "calls": [
+        {
+          "name": "get_weather",
+          "valid": true,
+          "args": {
+            "city": "上海"
+          }
+        },
+        {
+          "name": "get_flight",
+          "valid": true,
+          "args": {
+            "from": "上海",
+            "to": "柏林"
+          }
+        }
+      ],
+      "expect": 0.7
+    },
+    {
+      "name": "duplicate correct calls / auto#2",
+      "calls": [
+        {
+          "name": "get_weather",
+          "valid": true,
+          "args": {
+            "city": "上海"
+          }
+        },
+        {
+          "name": "get_weather",
+          "valid": true,
+          "args": {
+            "city": "上海"
+          }
+        }
+      ],
+      "expect": 0.7
+    },
+    {
+      "name": "wrong city / auto#3",
+      "calls": [
+        {
+          "name": "get_weather",
+          "valid": true,
+          "args": {
+            "city": "北京"
+          }
+        }
+      ],
+      "expect": 0.3
+    },
+    {
+      "name": "wrong tool only / auto#4",
+      "calls": [
+        {
+          "name": "get_flight",
+          "valid": true,
+          "args": {
+            "from": "上海",
+            "to": "柏林"
+          }
+        },
+        {
+          "name": "get_flight",
+          "valid": true,
+          "args": {
+            "from": "上海",
+            "to": "柏林"
+          }
+        },
+        {
+          "name": "get_flight",
+          "valid": true,
+          "args": {
+            "from": "上海",
+            "to": "柏林"
+          }
+        },
+        {
+          "name": "get_flight",
+          "valid": true,
+          "args": {
+            "from": "上海",
+            "to": "柏林"
+          }
+        },
+        {
+          "name": "get_flight",
+          "valid": true,
+          "args": {
+            "from": "上海",
+            "to": "柏林"
+          }
+        },
+        {
+          "name": "get_flight",
+          "valid": true,
+          "args": {
+            "from": "上海",
+            "to": "柏林"
+          }
+        }
+      ],
+      "expect": 0
+    },
+    {
+      "name": "no tool calls / auto#5",
+      "calls": [],
+      "expect": 0
+    },
+    {
+      "name": "pure correct call / duplicate-first-call / auto#6",
+      "calls": [
+        {
+          "name": "get_weather",
+          "valid": true,
+          "args": {
+            "city": "上海"
+          }
+        },
+        {
+          "name": "get_weather",
+          "valid": true,
+          "args": {
+            "city": "上海"
+          }
+        }
+      ],
+      "expect": 0.7
+    },
+    {
+      "name": "correct call plus extra wrong tool / duplicate-first-call / auto#7",
+      "calls": [
+        {
+          "name": "get_weather",
+          "valid": true,
+          "args": {
+            "city": "上海"
+          }
+        },
+        {
+          "name": "get_flight",
+          "valid": true,
+          "args": {
+            "from": "上海",
+            "to": "柏林"
+          }
+        },
+        {
+          "name": "get_weather",
+          "valid": true,
+          "args": {
+            "city": "上海"
+          }
+        }
+      ],
+      "expect": 0.7
+    }
+  ]
+}

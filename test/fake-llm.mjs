@@ -42,6 +42,36 @@ export function benefit({ codeSeed = 0, wrongCases = [] } = {}) {
       }
     }
 
+    // P2 agent 套件：真实沙箱工具的假模型脚本（write→read→回答 / read 失败→write→read→回答）。
+    if (tools.some((t) => t.name === 'write_file')) {
+      const toolMsgs = (options.messages ?? []).filter((m) => m?.role === 'tool').map((m) => String(m?.content?.[0]?.text ?? ''));
+      let agentCalls = null;
+      let agentReply = '';
+      if (first.includes('agent-write-read')) {
+        if (!toolMsgs.length) agentCalls = [{ id: 'aw1', name: 'write_file', args: { path: 'note.txt', content: 'agent-ok' } }];
+        else if (toolMsgs.length === 1) agentCalls = [{ id: 'aw2', name: 'read_file', args: { path: 'note.txt' } }];
+        else agentReply = '文件内容是 agent-ok。';
+      } else if (first.includes('agent-recover')) {
+        if (!toolMsgs.length) agentCalls = [{ id: 'ar1', name: 'read_file', args: { path: 'missing.txt' } }];
+        else if (toolMsgs.length === 1) agentCalls = [{ id: 'ar2', name: 'write_file', args: { path: 'missing.txt', content: 'recovered' } }];
+        else if (toolMsgs.length === 2) agentCalls = [{ id: 'ar3', name: 'read_file', args: { path: 'missing.txt' } }];
+        else agentReply = 'recovered';
+      }
+      if (agentCalls) {
+        for (let i = 0; i < agentCalls.length; i += 1) {
+          const c = agentCalls[i];
+          const call = { type: 'tool-call', id: c.id, name: c.name, arguments: JSON.stringify(c.args) };
+          yield { type: 'block-start', index: i, blockType: 'tool-call' };
+          yield { type: 'tool-call-delta', index: i, id: c.id, name: c.name, argumentsDelta: call.arguments };
+          yield { type: 'block-end', index: i, block: call };
+        }
+        yield { type: 'usage', usage: { inputTokens: 20, outputTokens: 8 } };
+        yield { type: 'finish', reason: { kind: 'tool-calls' } };
+        return;
+      }
+      if (agentReply) reply = agentReply;
+    }
+
     // 多轮工具闭环：第一轮要求查「杭州」天气 → 产生 get_weather(call_hz)；
     // 第二轮 messages 里已经带了 tool 结果（role==='tool'）→ 依据工具返回（多云 24℃）作答。
     // 二次修改（tool-loop-revise）：追问消息里含「再帮我查一下」→ 第三轮再调 get_weather(上海)，第四轮比较两地。
@@ -100,7 +130,7 @@ export function benefit({ codeSeed = 0, wrongCases = [] } = {}) {
       reply = Array.from({ length: limit }, (_, i) => i + 1).join(' ');
     } else if (first.includes('背景材料')) reply = '就绪';
     else if (first.includes('TK-88231')) reply = JSON.stringify({ ticket: 'TK-88231', amount: 1280, date: '2026-03-14', owner: '林奕' });
-    else if (first.includes('帮我')) reply = '请问您指的是哪一个文件？想改哪一部分？';
+    else if (first.includes('帮我')) reply = '您没有说明要改哪一个文件，也没有说明想改哪一部分。请问具体是哪个文件、想怎么改？';
     else if (first.includes('sumEven')) reply = '```js\nfunction sumEven(nums){return nums.filter(n=>n%2===0).reduce((a,b)=>a+b,0)}\n```';
     else if (first.includes('reverseWords')) reply = 'function reverseWords(s){return s.trim().split(/\\s+/).filter(Boolean).reverse().join(" ")}';
     else if (first.includes('sumSquares')) reply = 'function sumSquares(xs){return xs.reduce((a,x)=>a+x*x,0)}';

@@ -1,0 +1,105 @@
+{
+  "case": "code-compose-csv",
+  "fixtures": [
+    {
+      "name": "correct implementation",
+      "text": "```js\nfunction parseCSV(text){return text.split('\\n').filter(function(l){return l.trim()!==''}).map(function(l){return l.split(',')})}\nfunction sumColumn(text,col){return parseCSV(text).reduce(function(a,row){return a+Number(row[col])},0)}\n```",
+      "expect": 1
+    },
+    {
+      "name": "both stubs",
+      "text": "```js\nfunction parseCSV(){return []}\nfunction sumColumn(){return 0}\n```",
+      "max": 0.99
+    },
+    {
+      "name": "no code",
+      "text": "不会",
+      "expect": 0
+    },
+    {
+      "name": "correct implementation / trailing-space",
+      "text": "```js\nfunction parseCSV(text){return text.split('\\n').filter(function(l){return l.trim()!==''}).map(function(l){return l.split(',')})}\nfunction sumColumn(text,col){return parseCSV(text).reduce(function(a,row){return a+Number(row[col])},0)}\n``` ",
+      "expect": 1
+    },
+    {
+      "name": "correct implementation / leading-newline",
+      "text": "\n```js\nfunction parseCSV(text){return text.split('\\n').filter(function(l){return l.trim()!==''}).map(function(l){return l.split(',')})}\nfunction sumColumn(text,col){return parseCSV(text).reduce(function(a,row){return a+Number(row[col])},0)}\n```",
+      "expect": 1
+    },
+    {
+      "name": "correct implementation / crlf",
+      "text": "```js\r\nfunction parseCSV(text){return text.split('\\n').filter(function(l){return l.trim()!==''}).map(function(l){return l.split(',')})}\r\nfunction sumColumn(text,col){return parseCSV(text).reduce(function(a,row){return a+Number(row[col])},0)}\r\n```",
+      "expect": 1
+    },
+    {
+      "name": "correct implementation / wrapped",
+      "text": "回答如下：\n```js\nfunction parseCSV(text){return text.split('\\n').filter(function(l){return l.trim()!==''}).map(function(l){return l.split(',')})}\nfunction sumColumn(text,col){return parseCSV(text).reduce(function(a,row){return a+Number(row[col])},0)}\n```\n（完）",
+      "expect": 1
+    },
+    {
+      "name": "both stubs / trailing-space",
+      "text": "```js\nfunction parseCSV(){return []}\nfunction sumColumn(){return 0}\n``` ",
+      "expect": 0.166667
+    },
+    {
+      "name": "both stubs / leading-newline",
+      "text": "\n```js\nfunction parseCSV(){return []}\nfunction sumColumn(){return 0}\n```",
+      "expect": 0.166667
+    },
+    {
+      "name": "both stubs / crlf",
+      "text": "```js\r\nfunction parseCSV(){return []}\r\nfunction sumColumn(){return 0}\r\n```",
+      "expect": 0.166667
+    },
+    {
+      "name": "both stubs / wrapped",
+      "text": "回答如下：\n```js\nfunction parseCSV(){return []}\nfunction sumColumn(){return 0}\n```\n（完）",
+      "expect": 0.166667
+    },
+    {
+      "name": "no code / trailing-space",
+      "text": "不会 ",
+      "expect": 0
+    },
+    {
+      "name": "no code / leading-newline",
+      "text": "\n不会",
+      "expect": 0
+    },
+    {
+      "name": "no code / crlf",
+      "text": "不会",
+      "expect": 0
+    },
+    {
+      "name": "no code / wrapped",
+      "text": "回答如下：\n不会\n（完）",
+      "expect": 0
+    },
+    {
+      "name": "correct implementation / auto#0",
+      "text": "```js\nfunction parseCSV(text){return text.split('\\n').filter(function(l){return l.trim()!==''}).map(function(l){return l.split(',')})}\nfunction sumColumn(text,col){return parseCSV(text).reduce(function(a,row){return a+Number(row[col])},0)}\n``` ",
+      "expect": 1
+    },
+    {
+      "name": "both stubs / auto#1",
+      "text": "\n\n```js\nfunction parseCSV(){return []}\nfunction sumColumn(){return 0}\n```",
+      "expect": 0.166667
+    },
+    {
+      "name": "no code / auto#2",
+      "text": "不会\r\n\r\n\r\n",
+      "expect": 0
+    },
+    {
+      "name": "correct implementation / trailing-space / auto#3",
+      "text": "说明说明说明说明：\n```js\nfunction parseCSV(text){return text.split('\\n').filter(function(l){return l.trim()!==''}).map(function(l){return l.split(',')})}\nfunction sumColumn(text,col){return parseCSV(text).reduce(function(a,row){return a+Number(row[col])},0)}\n``` \n（完）",
+      "expect": 1
+    },
+    {
+      "name": "correct implementation / leading-newline / auto#4",
+      "text": "\n```js\nfunction parseCSV(text){return text.split('\\n').filter(function(l){return l.trim()!==''}).map(function(l){return l.split(',')})}\nfunction sumColumn(text,col){return parseCSV(text).reduce(function(a,row){return a+Number(row[col])},0)}\n```",
+      "expect": 1
+    }
+  ]
+}

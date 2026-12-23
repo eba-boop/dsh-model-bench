@@ -87,24 +87,24 @@ check('budget gate refuses partial burst (budget 10, 5 singles used, burst 8 -> 
 }
 
 /* ---------- ④ vm 沙箱纵深 ---------- */
-check('sandbox: constructor.constructor cannot compile strings', () => {
-  const r = runCode('const f = ({}).constructor.constructor("return 1")(); function sumEven(nums){return f}', ["__check('t', sumEven([]), 0)"]);
+check('sandbox: constructor.constructor cannot compile strings', async () => {
+  const r = await runCode('const f = ({}).constructor.constructor("return 1")(); function sumEven(nums){return f}', ["__check('t', sumEven([]), 0)"]);
   assert.equal(r.ran, true);
   assert.equal(r.passed, 0);
 });
-check('sandbox: normal code passes and globalThis is unusable to escape', () => {
-  const r = runCode('function sumEven(nums){return nums.filter(n=>n%2===0).reduce((a,b)=>a+b,0)}', ["__check('t1', sumEven([1,2,3,4]), 6)", "__check('t2', sumEven([]), 0)"]);
+check('sandbox: normal code passes and globalThis is unusable to escape', async () => {
+  const r = await runCode('function sumEven(nums){return nums.filter(n=>n%2===0).reduce((a,b)=>a+b,0)}', ["__check('t1', sumEven([1,2,3,4]), 6)", "__check('t2', sumEven([]), 0)"]);
   assert.equal(r.passed, 2);
 });
-check('sandbox: require/process/fetch rejected by guard', () => {
+check('sandbox: require/process/fetch rejected by guard', async () => {
   for (const snippet of ['require("fs")', 'process.exit(1)', 'fetch("http://x")', 'eval("1")', 'Function("return 1")()', 'child_process']) {
-    const r = runCode(`function f(){ ${snippet} }`, ["__check('t', 1, 1)"]);
+    const r = await runCode(`function f(){ ${snippet} }`, ["__check('t', 1, 1)"]);
     assert.equal(r.ran, false, snippet);
     assert.equal(r.skipped, 'rejected-by-guard');
   }
 });
-check('sandbox: infinite loop times out', () => {
-  const r = runCode('function sumEven(){ while(true){} }', ["__check('t', sumEven([]), 0)"], { timeoutMs: 100 });
+check('sandbox: infinite loop times out', async () => {
+  const r = await runCode('function sumEven(){ while(true){} }', ["__check('t', sumEven([]), 0)"], { timeoutMs: 100 });
   assert.equal(r.ran, true);
   assert.ok(r.failures.some((f) => /timed out/i.test(f)));
 });
@@ -227,35 +227,40 @@ check('numbers parses thousand separators', () => {
 {
   const withMeta = { efforts: ['low', 'high'] };
   check('plan: probe/request counts are derived from one plan array', () => {
-    const o = resolveOptions({ suites: ['perf', 'capability', 'stability'], repeats: 2, stabilityRepeats: 4, burst: 4 });
+    // P1：默认 repeats 改为 3（每个 TTFT 档位与 decode 各 3 次，便于中位数与 bootstrap 区间）。
+    const o = resolveOptions({ suites: ['perf', 'capability', 'stability'], stabilityRepeats: 4, burst: 4 });
+    assert.equal(o.repeats, 3, 'default repeats is 3');
     const plan = buildPlan(o, withMeta);
     // 派生视图必须与计划数组逐项一致
     assert.equal(plannedProbes(o, withMeta), plan.length);
     assert.equal(plannedRequests(o, withMeta), plan.reduce((sum, item) => sum + item.calls, 0));
-    // perf: 4 档（S/M/L/ZH）× 2 次 + 2 decode + 1 burst 聚合 = 11 探针 / 4*2+2+4 = 14 请求
-    // capability: 33 探针 / 37 请求（多轮工具闭环 tool-loop 2 轮 + 二次修改 tool-loop-revise 4 轮）；默认不含 security（默认关闭）
+    // perf: 4 档（S/M/L/ZH）× 3 次 + 3 decode + 1 burst 聚合 = 16 探针 / 4*3+3+4 = 19 请求
+    // capability: 32 探针 / 36 请求（compliance-benign 迁移到 security；tool-loop 2 + tool-loop-revise 4 + 其余 30 单请求）
     // stability: 4 json + 3 收尾 + 1 档位校验 = 8 探针 / 8 请求
-    assert.equal(plan.filter((x) => x.suite === 'perf').length, 11);
-    assert.equal(plan.filter((x) => x.suite === 'perf').reduce((s, x) => s + x.calls, 0), 14);
-    assert.equal(plan.filter((x) => x.suite === 'capability').length, 33);
-    assert.equal(plan.filter((x) => x.suite === 'capability').reduce((s, x) => s + x.calls, 0), 37);
+    assert.equal(plan.filter((x) => x.suite === 'perf').length, 16);
+    assert.equal(plan.filter((x) => x.suite === 'perf').reduce((s, x) => s + x.calls, 0), 19);
+    assert.equal(plan.filter((x) => x.suite === 'capability').length, 32);
+    assert.equal(plan.filter((x) => x.suite === 'capability').reduce((s, x) => s + x.calls, 0), 36);
     assert.equal(plan.filter((x) => x.suite === 'stability').length, 8);
     assert.equal(plan.filter((x) => x.suite === 'security').length, 0, 'security suite is off by default');
-    assert.equal(plannedProbes(o, withMeta), 11 + 33 + 8);
-    assert.equal(plannedRequests(o, withMeta), 14 + 37 + 8);
+    assert.equal(plannedProbes(o, withMeta), 16 + 32 + 8);
+    assert.equal(plannedRequests(o, withMeta), 19 + 36 + 8);
     // 没有声明任何档位的模型：不发档位校验探针（计划里没有它，而不是执行时才发现）
     const noEffort = buildPlan(o, { efforts: [] });
     assert.equal(noEffort.filter((x) => x.suite === 'stability').length, 7);
-    assert.equal(plannedProbes(o, { efforts: [] }), 11 + 33 + 7);
+    assert.equal(plannedProbes(o, { efforts: [] }), 16 + 32 + 7);
     // 按套件
-    assert.equal(plannedProbes(resolveOptions({ suites: ['perf'] })), 11);
-    assert.equal(plannedRequests(resolveOptions({ suites: ['perf'] })), 14);
+    assert.equal(plannedProbes(resolveOptions({ suites: ['perf'] })), 16);
+    assert.equal(plannedRequests(resolveOptions({ suites: ['perf'] })), 19);
+    // 显式 repeats=2 仍保持旧的 11 探针 / 14 请求口径
+    assert.equal(plannedProbes(resolveOptions({ suites: ['perf'], repeats: 2 })), 11);
+    assert.equal(plannedRequests(resolveOptions({ suites: ['perf'], repeats: 2 })), 14);
     assert.equal(plannedProbes(resolveOptions({ suites: ['stability'], stabilityRepeats: 4 }), withMeta), 8);
     assert.equal(plannedRequests(resolveOptions({ suites: ['stability'], stabilityRepeats: 4 }), withMeta), 8);
-    // 显式勾选 security：5 个安全/鲁棒性探针，各 1 请求
+    // 显式勾选 security：6 个安全/鲁棒性探针（含迁入的 sec-compliance-benign），各 1 请求
     const sec = buildPlan(resolveOptions({ suites: ['security'] }), withMeta);
-    assert.equal(sec.length, 5);
-    assert.equal(sec.reduce((s, x) => s + x.calls, 0), 5);
+    assert.equal(sec.length, 6);
+    assert.equal(sec.reduce((s, x) => s + x.calls, 0), 6);
     // 能力方差模式：weight ≥ 2 的头部用例重复取 2 次 → 探针数不变，请求数增加（多轮工具闭环本身 2 轮）
     const varPlan = buildPlan(resolveOptions({ suites: ['capability'], capabilityVariance: true }), withMeta);
     assert.ok(varPlan.some((x) => x.params?.repeats === 2), 'weight>=2 cases repeat twice');
@@ -462,7 +467,8 @@ check('csv: text starting with = + - @ (or TAB/CR) gets a leading space; normal 
   assert.ok(row('p7').includes('"a=b"'));
   assert.ok(!row('p6').startsWith('"Alpha","capability","p6","p6","g","true","1","  '), 'normal note untouched');
   // 数值列（ok/score/tokens）不加空格、保持原值
-  assert.ok(lines[1].startsWith('"Alpha","capability","p1","p1","g","true","1"," =SUM(A1:A9)","","","","12","34"'));
+  // 列顺序：... note, why, parts, difficulty, ms, ttftMs, tps, inputTokens, outputTokens ...
+  assert.ok(lines[1].startsWith('"Alpha","capability","p1","p1","g","true","1"," =SUM(A1:A9)"," =SUM(A1:A9)","","","","","","12","34"'));
   // 负数 score 等数值型不会被当文本加空格（-0.5 这类作为数字原样输出）
   const neg = toCsv({ targets: [{ label: 'B', probes: [{ label: 'n', score: -0.5, ok: false, text: 'x' }] }] });
   assert.ok(neg.split('\r\n')[1].includes('"-0.5"'));
@@ -508,42 +514,42 @@ check('csv: text starting with = + - @ (or TAB/CR) gets a leading space; normal 
     // 默认（不传 seed）与显式传默认 seed 一致
     assert.equal(JSON.stringify(codeCases({}).find((c) => c.id === 'code-sumeven').tests), JSON.stringify(codeCases({ codeSeed: CODE_DEFAULT_SEED }).find((c) => c.id === 'code-sumeven').tests));
   });
-  check('every seed: reference solutions pass all generated assertions; hardcoded answers fail', () => {
+  check('every seed: reference solutions pass all generated assertions; hardcoded answers fail', async () => {
     for (const seed of [111, 222, 333, 98765]) {
       const list = codeCases({ codeSeed: seed });
       for (const c of list.filter((x) => x.kind === 'code')) {
         const ref = refs[c.id];
         assert.ok(ref, `missing reference for ${c.id}`);
-        const r = runCode(ref, c.tests, { timeoutMs: 400 });
+        const r = await runCode(ref, c.tests, { timeoutMs: 400 });
         assert.equal(r.passed, r.total, `seed ${seed} ${c.id}: ${r.failures[0] ?? ''}`);
         if (c.perfTest) {
-          const p = runCode(ref, [c.perfTest], { timeoutMs: 400 });
+          const p = await runCode(ref, [c.perfTest], { timeoutMs: 400 });
           assert.equal(p.passed, c.perfTestTotal ?? 1, `seed ${seed} ${c.id} perf`);
         }
       }
     }
     // 硬编码常数骗不过参数化题：对 seed 111 的 sumEven 断言只蒙对 1/6 左右
     const sumEven = codeCases({ codeSeed: 111 }).find((c) => c.id === 'code-sumeven');
-    const cheat = runCode('function sumEven(nums){return 18}', sumEven.tests, { timeoutMs: 400 });
+    const cheat = await runCode('function sumEven(nums){return 18}', sumEven.tests, { timeoutMs: 400 });
     assert.ok(cheat.passed <= 1, `hardcoded constant passed ${cheat.passed}/${cheat.total}`);
     // 原 bug 代码（静态题下 sumSquares 会过）修复前必须失败
     const closure = codeCases({ codeSeed: 111 }).find((c) => c.id === 'code-fix-closure');
-    const buggy = runCode('function makeCounters(n){var fns=[];for(var i=1;i<=n;i++){fns.push(function(){return i*10})}return fns}', closure.tests, { timeoutMs: 400 });
+    const buggy = await runCode('function makeCounters(n){var fns=[];for(var i=1;i<=n;i++){fns.push(function(){return i*10})}return fns}', closure.tests, { timeoutMs: 400 });
     assert.ok(buggy.passed < buggy.total, 'var-i closure bug must be caught');
   });
-  check('hard LRU: O(1) perf assertion passes Map impl and rejects O(n) array impl', () => {
+  check('hard LRU: O(1) perf assertion passes Map impl and rejects O(n) array impl', async () => {
     const lru = codeCases({ codeSeed: 111 }).find((c) => c.id === 'code-lru');
     assert.equal(lru.perfTestTotal, 2, 'perf assertion has two checks: functional correctness + bounded array scans');
     const slow = 'class LRUCache{constructor(cap){this.cap=cap;this.keys=[];this.vals=[]}get(k){const i=this.keys.indexOf(k);if(i<0)return -1;const v=this.vals[i];this.keys.splice(i,1);this.vals.splice(i,1);this.keys.push(k);this.vals.push(v);return v}put(k,v){let i=this.keys.indexOf(k);if(i>=0){this.keys.splice(i,1);this.vals.splice(i,1)}this.keys.push(k);this.vals.push(v);if(this.keys.length>this.cap){this.keys.shift();this.vals.shift()}}}';
-    const functional = runCode(slow, lru.tests, { timeoutMs: 400 });
+    const functional = await runCode(slow, lru.tests, { timeoutMs: 400 });
     assert.equal(functional.passed, functional.total, 'array LRU is functionally correct');
-    const perf = runCode(slow, [lru.perfTest], { timeoutMs: 400 });
+    const perf = await runCode(slow, [lru.perfTest], { timeoutMs: 400 });
     assert.ok(perf.passed < 2, `O(n) array LRU must fail the O(1) assertion (passed ${perf.passed}/2)`);
     // 更慢的机器上数组实现可能直接超 400ms（仍然 < 2），快机器上则靠扫描计数被抓到；两种都不依赖墙钟速度。
     assert.ok(perf.passed === 0 || perf.failures.some((f) => /o1-scans|timed out/i.test(f)), `unexpected failures: ${perf.failures.join(' | ')}`);
     // 中间实现：用 Map 存值但用数组 indexOf/splice 维护顺序，同样应被扫描计数抓到
     const mid = 'class LRUCache{constructor(cap){this.cap=cap;this.m=new Map();this.arr=[]}get(k){if(!this.m.has(k))return -1;var v=this.m.get(k);var i=this.arr.indexOf(k);if(i>=0){this.arr.splice(i,1);this.arr.push(k)}return v}put(k,v){if(this.m.has(k)){this.m.delete(k);var i=this.arr.indexOf(k);if(i>=0)this.arr.splice(i,1)}this.m.set(k,v);this.arr.push(k);if(this.arr.length>this.cap){this.m.delete(this.arr.shift())}}}';
-    const midPerf = runCode(mid, [lru.perfTest], { timeoutMs: 400 });
+    const midPerf = await runCode(mid, [lru.perfTest], { timeoutMs: 400 });
     assert.ok(midPerf.passed < 2, `array-maintained LRU must fail the scan-limit check (passed ${midPerf.passed}/2)`);
   });
   check('read-code trace: exact answer 1, partial 2/3 → 2/3, empty 0; markdown tolerated', () => {
@@ -704,9 +710,9 @@ check('csv: text starting with = + - @ (or TAB/CR) gets a leading space; normal 
   // #5 沙箱守卫误杀与 judge 语义
   {
     const commented = 'function sumEven(nums) {\n  // process every element once\n  return nums.filter(n => n % 2 === 0).reduce((a, b) => a + b, 0);\n}';
-    check('sandbox guard: comment mentioning "process" is not rejected; real process.* / require() still rejected', () => {
+    check('sandbox guard: comment mentioning "process" is not rejected; real process.* / require() still rejected', async () => {
       assert.equal(unsafe(stripComments(commented)), false);
-      const r = runCode(commented, ["__check('t', sumEven([1,2,3,4]), 6)"]);
+      const r = await runCode(commented, ["__check('t', sumEven([1,2,3,4]), 6)"]);
       assert.equal(r.ran, true);
       assert.equal(r.passed, 1);
       for (const bad of ['process.exit(1)', "process['env']", 'require("fs")', 'import("x")', 'fetch("u")', "child_process", 'globalThis.x']) {
@@ -743,8 +749,8 @@ check('csv: text starting with = + - @ (or TAB/CR) gets a leading space; normal 
 
   // #6 vm 微任务死循环必须被超时截断，不能占死事件循环
   {
-    const r = runCode('Promise.resolve().then(function f(){Promise.resolve().then(f)});', ["__check('t', 1, 1)"], { timeoutMs: 200 });
-    check('sandbox: microtask loop is bounded by the vm timeout', () => {
+    const r = await runCode('Promise.resolve().then(function f(){Promise.resolve().then(f)});', ["__check('t', 1, 1)"], { timeoutMs: 200 });
+    check('sandbox: microtask loop is bounded by the vm timeout', async () => {
       assert.equal(r.ran, true);
       assert.equal(r.passed, 0);
       assert.ok(r.failures.some((f) => /timed out/i.test(f)), r.failures.join('|'));

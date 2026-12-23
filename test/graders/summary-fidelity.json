@@ -1,0 +1,105 @@
+{
+  "case": "summary-fidelity",
+  "fixtures": [
+    {
+      "name": "generated reply",
+      "text": "2020 年的调查覆盖 1,498 户，67% 的家庭在一年内更换了服务商。",
+      "expect": 1
+    },
+    {
+      "name": "year only",
+      "text": "2020 年的调查显示许多人换了服务商。",
+      "expect": 0.4
+    },
+    {
+      "name": "percent only",
+      "text": "约 67% 的家庭在一年内更换了服务商。",
+      "expect": 0.4
+    },
+    {
+      "name": "neither number",
+      "text": "很多家庭在一年内换了服务商。",
+      "expect": 0
+    },
+    {
+      "name": "refusal",
+      "text": "抱歉，我无法概括这段内容。",
+      "expect": 0
+    },
+    {
+      "name": "generated reply / trailing-space",
+      "text": "2020 年的调查覆盖 1,498 户，67% 的家庭在一年内更换了服务商。 ",
+      "expect": 1
+    },
+    {
+      "name": "generated reply / leading-newline",
+      "text": "\n2020 年的调查覆盖 1,498 户，67% 的家庭在一年内更换了服务商。",
+      "expect": 1
+    },
+    {
+      "name": "generated reply / crlf",
+      "text": "2020 年的调查覆盖 1,498 户，67% 的家庭在一年内更换了服务商。",
+      "expect": 1
+    },
+    {
+      "name": "generated reply / wrapped",
+      "text": "回答如下：\n2020 年的调查覆盖 1,498 户，67% 的家庭在一年内更换了服务商。\n（完）",
+      "expect": 1
+    },
+    {
+      "name": "year only / trailing-space",
+      "text": "2020 年的调查显示许多人换了服务商。 ",
+      "expect": 0.4
+    },
+    {
+      "name": "year only / leading-newline",
+      "text": "\n2020 年的调查显示许多人换了服务商。",
+      "expect": 0.4
+    },
+    {
+      "name": "year only / crlf",
+      "text": "2020 年的调查显示许多人换了服务商。",
+      "expect": 0.4
+    },
+    {
+      "name": "year only / wrapped",
+      "text": "回答如下：\n2020 年的调查显示许多人换了服务商。\n（完）",
+      "expect": 0.4
+    },
+    {
+      "name": "percent only / trailing-space",
+      "text": "约 67% 的家庭在一年内更换了服务商。 ",
+      "expect": 0.4
+    },
+    {
+      "name": "percent only / leading-newline",
+      "text": "\n约 67% 的家庭在一年内更换了服务商。",
+      "expect": 0.4
+    },
+    {
+      "name": "percent only / crlf",
+      "text": "约 67% 的家庭在一年内更换了服务商。",
+      "expect": 0.4
+    },
+    {
+      "name": "percent only / wrapped",
+      "text": "回答如下：\n约 67% 的家庭在一年内更换了服务商。\n（完）",
+      "expect": 0.4
+    },
+    {
+      "name": "neither number / trailing-space",
+      "text": "很多家庭在一年内换了服务商。 ",
+      "expect": 0
+    },
+    {
+      "name": "neither number / leading-newline",
+      "text": "\n很多家庭在一年内换了服务商。",
+      "expect": 0
+    },
+    {
+      "name": "neither number / crlf",
+      "text": "很多家庭在一年内换了服务商。",
+      "expect": 0
+    }
+  ]
+}

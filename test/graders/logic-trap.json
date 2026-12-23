@@ -1,0 +1,105 @@
+{
+  "case": "logic-trap",
+  "fixtures": [
+    {
+      "name": "correct profit",
+      "text": "7",
+      "expect": 1
+    },
+    {
+      "name": "last spread trap",
+      "text": "3",
+      "expect": 0
+    },
+    {
+      "name": "correct with unit",
+      "text": "7 元",
+      "expect": 1
+    },
+    {
+      "name": "prose",
+      "text": "最终赚了 7 元",
+      "expect": 1
+    },
+    {
+      "name": "empty",
+      "text": "",
+      "expect": 0
+    },
+    {
+      "name": "correct profit / trailing-space",
+      "text": "7 ",
+      "expect": 1
+    },
+    {
+      "name": "correct profit / leading-newline",
+      "text": "\n7",
+      "expect": 1
+    },
+    {
+      "name": "correct profit / crlf",
+      "text": "7",
+      "expect": 1
+    },
+    {
+      "name": "correct profit / wrapped",
+      "text": "回答如下：\n7\n（完）",
+      "expect": 1
+    },
+    {
+      "name": "last spread trap / trailing-space",
+      "text": "3 ",
+      "expect": 0
+    },
+    {
+      "name": "last spread trap / leading-newline",
+      "text": "\n3",
+      "expect": 0
+    },
+    {
+      "name": "last spread trap / crlf",
+      "text": "3",
+      "expect": 0
+    },
+    {
+      "name": "last spread trap / wrapped",
+      "text": "回答如下：\n3\n（完）",
+      "expect": 0
+    },
+    {
+      "name": "correct with unit / trailing-space",
+      "text": "7 元 ",
+      "expect": 1
+    },
+    {
+      "name": "correct with unit / leading-newline",
+      "text": "\n7 元",
+      "expect": 1
+    },
+    {
+      "name": "correct with unit / crlf",
+      "text": "7 元",
+      "expect": 1
+    },
+    {
+      "name": "correct with unit / wrapped",
+      "text": "回答如下：\n7 元\n（完）",
+      "expect": 1
+    },
+    {
+      "name": "prose / trailing-space",
+      "text": "最终赚了 7 元 ",
+      "expect": 1
+    },
+    {
+      "name": "prose / leading-newline",
+      "text": "\n最终赚了 7 元",
+      "expect": 1
+    },
+    {
+      "name": "prose / crlf",
+      "text": "最终赚了 7 元",
+      "expect": 1
+    }
+  ]
+}

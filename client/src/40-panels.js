@@ -148,7 +148,7 @@ __clientDef('panels', () => {
     const targets = (run.targets ?? []).filter((x) => x.status === 'done' || x.status === 'partial');
     const pool = run.summary?.speedPool;
     const sat = run.saturation;
-    const sourceLabel = (x) => x.speedSource === 'history' ? t('analysisSpeedSourceHistory') : x.speedSource === 'pairwise' ? t('analysisSpeedSourcePairwise') : t('analysisSpeedSourceNone');
+    const sourceLabel = (x) => x.speedSource === 'batch' ? t('analysisSpeedSourceBatch') : x.speedSource === 'history' ? t('analysisSpeedSourceHistory') : x.speedSource === 'pairwise' ? t('analysisSpeedSourcePairwise') : t('analysisSpeedSourceNone');
     const speedSources = targets.map((x) => `${x.label}: ${sourceLabel(x)}`).join('；') || '—';
     const poolText = pool
       ? `${t('speedPoolNote', { runs: pool.runs ?? 0, tps: pool.tpsSamples ?? 0, ttft: pool.ttftSamples ?? 0, min: pool.minSamples ?? 8 })} · ${t('analysisSpeedSources', { list: speedSources })}`

@@ -170,15 +170,15 @@ check('plan: autoVariance forces repeats=2 even when capabilityVariance is off; 
   const options = resolveOptions({ suites: ['capability'], capabilityVariance: false });
   const cases = capabilityCases({ longContextChars: 4000 });
   const plain = buildPlan(options, { efforts: ['low', 'high'], modalities: ['text', 'image'] }, { cases });
-  assert.equal(plain.filter((x) => x.suite === 'capability').length, 33);
-  assert.equal(plain.reduce((s, x) => s + x.calls, 0), 37, '33 cases: tool-loop 2 + tool-loop-revise 4 + 31 single = 37');
+  assert.equal(plain.filter((x) => x.suite === 'capability').length, 32);
+  assert.equal(plain.reduce((s, x) => s + x.calls, 0), 36, '32 cases: tool-loop 2 + tool-loop-revise 4 + 30 single = 36');
   const revise = plain.find((x) => x.label === 'tool-loop-revise');
   assert.equal(revise.calls, 4);
   assert.equal(revise.params.repeats, undefined, 'no variance => single sample by default');
   // 自动采样：只对名单里的题 ×2（tool-loop-revise 4→8，format-exact 1→2）
   const auto = buildPlan(options, { efforts: ['low', 'high'], modalities: ['text', 'image'] }, { cases, autoVariance: ['tool-loop-revise', 'format-exact'] });
-  assert.equal(auto.filter((x) => x.suite === 'capability').length, 33, 'probe count unchanged');
-  assert.equal(auto.reduce((s, x) => s + x.calls, 0), 37 + 4 + 1);
+  assert.equal(auto.filter((x) => x.suite === 'capability').length, 32, 'probe count unchanged');
+  assert.equal(auto.reduce((s, x) => s + x.calls, 0), 36 + 4 + 1);
   assert.equal(auto.find((x) => x.label === 'tool-loop-revise').params.repeats, 2);
   assert.equal(auto.find((x) => x.label === 'tool-loop-revise').calls, 8);
   assert.equal(auto.find((x) => x.label === 'format-exact').params.repeats, 2);
@@ -189,7 +189,7 @@ check('plan: autoVariance forces repeats=2 even when capabilityVariance is off; 
   const vision = textOnly.find((x) => x.label === 'vision-describe');
   assert.equal(vision.calls, 0);
   assert.equal(vision.probe.skipped, 'no-vision-modality');
-  assert.equal(textOnly.reduce((s, x) => s + x.calls, 0), 37 - 1);
+  assert.equal(textOnly.reduce((s, x) => s + x.calls, 0), 36 - 1);
   // 未声明 modalities（null / 空）时保持尝试发送，不凭猜测跳过
   assert.equal(buildPlan(options, { efforts: [], modalities: null }, { cases }).find((x) => x.label === 'vision-describe').calls, 1);
   assert.equal(buildPlan(options, { efforts: [], modalities: [] }, { cases }).find((x) => x.label === 'vision-describe').calls, 1);
@@ -207,8 +207,8 @@ check('executor: auto-sampled case reports mean/spread/scores; vision skipped by
   const vision = out.probes.find((p) => p.case === 'vision-describe');
   assert.equal(vision.skipped, 'no-vision-modality');
   assert.equal(vision.score, null);
-  // 37 计划请求 − 1（视觉跳过）+ 1（format-conflict 自动采样第二次）= 37
-  assert.equal(calls, 37, 'vision probe cost 0 requests; one auto-sampled case adds one request');
+  // 36 计划请求 − 1（视觉跳过）+ 1（format-conflict 自动采样第二次）= 36
+  assert.equal(calls, 36, 'vision probe cost 0 requests; one auto-sampled case adds one request');
   const autoProbe = out.probes.find((p) => p.case === 'format-conflict');
   assert.equal(autoProbe.autoSampled, true);
   assert.equal(autoProbe.scores.length, 2);
@@ -221,34 +221,50 @@ check('executor: auto-sampled case reports mean/spread/scores; vision skipped by
 });
 
 /* ---------- 冷启动速度兜底 & 速度池 key ---------- */
-check('speed: history pool preferred when >= MIN_SPEED_POOL; otherwise same-run pairwise fallback (speedSource=pairwise, speedPool.mode); single target stays null', () => {
+check('speed: same-batch (>=3 peers) first, history fallback (>=MIN_SPEED_POOL), 2-target/single-target stay null without noisy scores', () => {
   const base = (tps, ttft, over = {}) => ({ key: `p::${over.model ?? 'm'}`, provider: 'p', model: over.model ?? 'm', effort: 'high', status: 'done', perf: { decodeTps: tps, prefillTTFT: { S: ttft }, reasoning: { reported: true, rate: 0.2 } }, capability: { score: 90 }, stability: { score: 100 }, ...over });
-  // 冷启动：无历史、同轮两个目标 → 成对比较
+  // 冷启动：无历史、同轮只有两个目标 → 样本不足 3，不产出速度分（只标记 pairwise 提示）
   const a = base(100, 1000, { model: 'a' });
   const b = base(200, 500, { model: 'b' });
   let s = summarizeWithAdvanced([a, b], { history: [], effort: 'high' });
   assert.equal(a.speedSource, 'pairwise');
   assert.equal(b.speedSource, 'pairwise');
-  // 同轮只有 2 个对手（含自己）：较慢者在两个指标上都只有自身并列 → 25；较快者 100
-  assert.equal(a.axes.speed, 25, 'a is slower than b on both metrics (1 tie / 2 peers = 25)');
-  assert.equal(b.axes.speed, 75, 'b is faster on both metrics (1 worse + 1 tie/2 = 75)');
+  assert.equal(a.axes.speed, null, '2-target cold start must not produce a noisy relative score');
+  assert.equal(b.axes.speed, null);
   assert.equal(s.speedPool.mode, 'pairwise');
   assert.equal(s.speedPool.pairwiseTargets, 2);
-  assert.ok(a.fit && a.fit.tasks.length > 0, 'fit still produced with pairwise percentiles');
-  assert.equal(a.speedPercentiles.decodeTps, 25);
+  assert.ok(a.fit && a.fit.tasks.length > 0, 'fit still produced (speed dimension absent, other dimensions normalized)');
+  assert.ok(Object.values(a.speedPercentiles).every((v) => v === null), '2-target cold start has no speed percentiles yet (all null)');
   // 单个目标、无历史：没有对手 → 速度分仍为 null，不造假
   const solo = base(120, 700, { model: 'solo' });
   s = summarizeWithAdvanced([solo], { history: [], effort: 'high' });
   assert.equal(solo.axes.speed, null);
   assert.equal(solo.speedSource, null);
-  assert.equal(s.speedPool.mode, 'history');
+  assert.equal(s.speedPool.mode, 'none');
   // 同轮目标档位/key 不同：不互为对手，各自仍 null
   const mixedA = base(100, 1000, { model: 'x' });
   const mixedB = base(200, 500, { model: 'y', effort: 'low' });
   summarizeWithAdvanced([mixedA, mixedB], { history: [], effort: 'high' });
   assert.equal(mixedA.axes.speed, null);
   assert.equal(mixedB.axes.speed, null);
-  // 历史池足够（8 个样本）时用历史池，不触发 pairwise
+  // 同批次优先：同轮 3 个同口径目标、即使没有历史，也按同批次相对给分
+  const batch = [base(100, 1000, { model: 'b1' }), base(200, 500, { model: 'b2' }), base(300, 250, { model: 'b3' })];
+  s = summarizeWithAdvanced(batch, { history: [], effort: 'high' });
+  assert.equal(batch[0].speedSource, 'batch');
+  assert.equal(batch[1].speedSource, 'batch');
+  assert.equal(batch[2].speedSource, 'batch');
+  assert.equal(batch[0].axes.speed, 16.7, 'slowest on both metrics among 3 peers = (0 + 0.5) / 3');
+  assert.equal(batch[1].axes.speed, 50);
+  assert.equal(batch[2].axes.speed, 83.3);
+  assert.equal(s.speedPool.mode, 'batch');
+  assert.equal(s.speedPool.batchTargets, 3);
+  assert.equal(batch[0].speedPercentiles.decodeTps, 16.7);
+  // 同时有历史且同批次 ≥3：仍优先同批次（相对分只做可控条件内排名）
+  const hist8 = Array.from({ length: 8 }, (_, i) => ({ id: 'hb' + i, status: 'done', perfProfile: PERF_PROFILE, scoreProfile: SCORE_PROFILE, options: { parallelTargets: 1 }, targets: [{ key: 'p::h', provider: 'p', model: 'h', effort: 'high', perf: { decodeTps: 10 + i * 10, prefillTTFT: { S: 2000 - i * 100 }, reasoning: { reported: true } } }] }));
+  const bb = [base(100, 1000, { model: 'c1' }), base(200, 500, { model: 'c2' }), base(300, 250, { model: 'c3' })];
+  summarizeWithAdvanced(bb, { history: hist8, effort: 'high' });
+  assert.equal(bb[0].speedSource, 'batch', 'same-batch ranking takes priority over history when >=3 peers');
+  // 同轮 2 个目标时跳过同批次，历史池足够（8 个样本）则用历史兜底
   const hist = Array.from({ length: 8 }, (_, i) => ({ id: 'h' + i, status: 'done', perfProfile: PERF_PROFILE, scoreProfile: SCORE_PROFILE, options: { parallelTargets: 1 }, targets: [{ key: 'p::a', provider: 'p', model: 'a', effort: 'high', perf: { decodeTps: 100 + i * 10, prefillTTFT: { S: 500 - i * 10 }, reasoning: { reported: true } } }] }));
   const c = base(150, 600, { model: 'c' });
   const d = base(160, 590, { model: 'd' });
@@ -257,6 +273,11 @@ check('speed: history pool preferred when >= MIN_SPEED_POOL; otherwise same-run 
   assert.equal(d.speedSource, 'history');
   assert.equal(s.speedPool.mode, 'history');
   assert.equal(s.speedPool.tpsSamples, 8);
+  // ttftUnstable 目标：速度轴 null，不进池
+  const unstable = base(150, 600, { model: 'u', perf: { decodeTps: 150, prefillTTFT: { S: 600 }, ttftUnstable: true, reasoning: { reported: true } } });
+  summarizeWithAdvanced([unstable], { history: hist, effort: 'high' });
+  assert.equal(unstable.axes.speed, null);
+  assert.equal(unstable.speedSource, null);
 });
 check('speedPoolKey separates reasoning.reported and default-effort semantics; pools do not mix them', () => {
   const k = (over) => speedPoolKey({ effort: 'high', perf: { reasoning: { reported: true } }, ...over }, 'high');
@@ -322,7 +343,7 @@ check('tool-loop-revise: 4 rounds (call -> answer -> second call after follow-up
   let c2 = 0;
   const llm2 = { ...fake2.llm, stream: (opts) => { c2 += 1; return fake2.llm.stream(opts); } };
   const out2 = await runTarget({ llm: llm2, get: () => undefined }, target, options, state2, {});
-  assert.equal(c2, 36, 'full capability suite sends 37 planned requests minus 1 skipped vision probe');
+  assert.equal(c2, 35, 'full capability suite sends 36 planned requests minus 1 skipped vision probe');
   // 判分函数细粒度：缺最终比较 / 未二次调用时按段扣分
   const full = { firstCalls: [{ name: 'get_weather', valid: true, args: { city: '杭州' } }], firstProbe: { ok: true }, secondText: '杭州多云 24 度', secondOk: true, thirdCalls: [{ name: 'get_weather', valid: true, args: { city: '上海' } }], thirdOk: true, finalText: '杭州多云 24 度，上海晴 22 度，杭州更热。', finalOk: true };
   assert.equal(def.gradeRevise(full).score, 1);
@@ -331,21 +352,21 @@ check('tool-loop-revise: 4 rounds (call -> answer -> second call after follow-up
   assert.equal(def.gradeRevise({ firstCalls: [], firstProbe: { ok: false } }).score, 0);
   void single; void seen;
 });
-check('code-boundary-tags: reference passes every seed; wrong impl that keeps non-strings/dupes fails', () => {
+check('code-boundary-tags: reference passes every seed; wrong impl that keeps non-strings/dupes fails', async () => {
   for (const seed of [1, 111, 98765]) {
     const c = codeCases({ codeSeed: seed }).find((x) => x.id === 'code-boundary-tags');
     assert.equal(c.difficulty, 'mid');
     assert.equal(c.tests.length, 10);
     const ref = 'function normalizeTags(input){if(!Array.isArray(input))return [];var out=[];for(var i=0;i<input.length;i++){var v=input[i];if(typeof v!=="string")continue;var t=v.trim().toLowerCase();if(!t)continue;if(out.indexOf(t)<0)out.push(t)}return out}';
-    const okRun = runCode(ref, c.tests, { timeoutMs: 400 });
+    const okRun = await runCode(ref, c.tests, { timeoutMs: 400 });
     assert.equal(okRun.passed, okRun.total, `${seed}: ${okRun.failures[0] ?? ''}`);
     // 不处理非数组 / 不去重 / 不 trim 的实现不能过
     const sloppy = 'function normalizeTags(input){return (input||[]).map(function(x){return String(x).toLowerCase()})}';
-    const bad = runCode(sloppy, c.tests, { timeoutMs: 400 });
+    const bad = await runCode(sloppy, c.tests, { timeoutMs: 400 });
     assert.ok(bad.passed < bad.total, 'sloppy impl must fail boundary cases');
     // 会抛异常的实现（直接对 null 调 map）不能过
     const thrower = 'function normalizeTags(input){return input.map(function(x){return x.trim().toLowerCase()})}';
-    const thrown = runCode(thrower, c.tests, { timeoutMs: 400 });
+    const thrown = await runCode(thrower, c.tests, { timeoutMs: 400 });
     assert.ok(thrown.passed < thrown.total);
   }
 });
@@ -395,9 +416,10 @@ check('code-boundary-tags: reference passes every seed; wrong impl that keeps no
     const all = capabilityCases({ longContextChars: 4000 });
     const base = sumWeights(all);
     const skippedDef = all.find((c) => c.id === 'vision-describe');
+    const migratedDef = all.find((c) => c.id === 'compliance-benign');
     const now = probes.filter((p) => p.suite === 'capability' && p.score != null && !p.skipped).reduce((s, p) => s + p.weight, 0);
-    // 权重守恒：全量基础权重和 = 实际计分权重和 + 被跳过题（本环境无附件，视觉题 skipped）的基础权重
-    assert.ok(Math.abs(base - (now + skippedDef.weight)) < 1e-6, `weight total ${base} vs ${now} + ${skippedDef.weight}`);
+    // 权重守恒：全量基础权重和 = 实际计分权重和 + 被跳过题（本环境无附件，视觉题 skipped）+ 已迁到 security 的 compliance-benign 权重
+    assert.ok(Math.abs(base - (now + skippedDef.weight + migratedDef.weight)) < 1e-6, `weight total ${base} vs ${now} + ${skippedDef.weight} + ${migratedDef.weight}`);
     // 能力分按调整后的权重算，而不是简单平均
     assert.equal(run.targets[0].capability.score, 100);
     const idx = store.list().find((r) => r.id === run.id);
@@ -417,10 +439,10 @@ check('LRU O(1) assertion is deterministic: Map passes 2/2 checks, array-based i
   const lru = codeCases({ codeSeed: 111 }).find((c) => c.id === 'code-lru');
   assert.equal(lru.perfTestTotal, 2);
   const fast = 'class LRUCache{constructor(cap){this.cap=cap;this.m=new Map()}get(k){if(!this.m.has(k))return -1;var v=this.m.get(k);this.m.delete(k);this.m.set(k,v);return v}put(k,v){if(this.m.has(k))this.m.delete(k);this.m.set(k,v);if(this.m.size>this.cap)this.m.delete(this.m.keys().next().value)}}';
-  const p = runCode(fast, [lru.perfTest], { timeoutMs: 400 });
+  const p = await runCode(fast, [lru.perfTest], { timeoutMs: 400 });
   assert.equal(p.passed, 2, `Map impl should pass both checks: ${p.failures.join(' | ')}`);
   const slow = 'class LRUCache{constructor(cap){this.cap=cap;this.keys=[];this.vals=[]}get(k){const i=this.keys.indexOf(k);if(i<0)return -1;const v=this.vals[i];this.keys.splice(i,1);this.vals.splice(i,1);this.keys.push(k);this.vals.push(v);return v}put(k,v){let i=this.keys.indexOf(k);if(i>=0){this.keys.splice(i,1);this.vals.splice(i,1)}this.keys.push(k);this.vals.push(v);if(this.keys.length>this.cap){this.keys.shift();this.vals.shift()}}}';
-  const slowPerf = runCode(slow, [lru.perfTest], { timeoutMs: 400 });
+  const slowPerf = await runCode(slow, [lru.perfTest], { timeoutMs: 400 });
   assert.ok(slowPerf.passed < 2, `array LRU must fail (passed ${slowPerf.passed}/2)`);
   assert.ok(slowPerf.passed === 0 || slowPerf.failures.some((f) => /o1-scans|timed out/i.test(f)), `unexpected: ${slowPerf.failures.join(' | ')}`);
   // 判分口径：功能 7/7 全过但性能 2 条只过 1 条（功能断言）时不得满分，也不该按 7/8 甚至 8/8 记

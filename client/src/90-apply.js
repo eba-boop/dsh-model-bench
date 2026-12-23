@@ -59,7 +59,7 @@ __clientDef('apply', () => {
       const offPanel = ctx.slots.register({ name: 'main', key: PANEL_ID, locale: NAMESPACE, inject: () => ({ t }) }, BenchPage);
       return () => { if (typeof offRow === 'function') offRow(); if (typeof offPanel === 'function') offPanel(); };
     });
-    for (const [slot, key] of [['plugins.bundle.config', '@local/dsh-model-bench'], ['plugins.row.config', '@local/dsh-model-bench#dsh-model-bench']]) {
+    for (const [slot, key] of [['plugins.bundle.config', 'dsh-model-bench'], ['plugins.row.config', 'dsh-model-bench#dsh-model-bench']]) {
       ctx.slots.inject(slot, () => ctx.slots.register({ name: slot, key, priority: 20, locale: NAMESPACE, inject: () => ({ t }) }, BundleCard));
     }
   }

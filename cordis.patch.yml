@@ -1,4 +1,4 @@
 - insert:
     - id: dsh-model-bench
-      name: '@local/dsh-model-bench'
+      name: 'dsh-model-bench'
       config: {}

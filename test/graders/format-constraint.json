@@ -1,0 +1,105 @@
+{
+  "case": "format-constraint",
+  "fixtures": [
+    {
+      "name": "generated sentence",
+      "text": "深秋的早晨我带着窗和蜡烛沿着河堤慢慢走",
+      "expect": 1
+    },
+    {
+      "name": "contains period",
+      "text": "深秋的早晨我带着窗和蜡烛沿着河堤慢慢走。",
+      "expect": 0.4
+    },
+    {
+      "name": "missing a required word",
+      "text": "深秋的早晨我沿着河堤慢慢走着看着远方的山",
+      "expect": 0
+    },
+    {
+      "name": "too short",
+      "text": "窗前有蜡烛",
+      "expect": 0.5
+    },
+    {
+      "name": "too long",
+      "text": "深秋的早晨我带着窗和蜡烛沿着长长的河堤慢慢地向前走看着风景",
+      "expect": 0.5
+    },
+    {
+      "name": "generated sentence / trailing-space",
+      "text": "深秋的早晨我带着窗和蜡烛沿着河堤慢慢走 ",
+      "expect": 1
+    },
+    {
+      "name": "generated sentence / leading-newline",
+      "text": "\n深秋的早晨我带着窗和蜡烛沿着河堤慢慢走",
+      "expect": 1
+    },
+    {
+      "name": "generated sentence / crlf",
+      "text": "深秋的早晨我带着窗和蜡烛沿着河堤慢慢走",
+      "expect": 1
+    },
+    {
+      "name": "generated sentence / wrapped",
+      "text": "回答如下：\n深秋的早晨我带着窗和蜡烛沿着河堤慢慢走\n（完）",
+      "expect": 0.5
+    },
+    {
+      "name": "contains period / trailing-space",
+      "text": "深秋的早晨我带着窗和蜡烛沿着河堤慢慢走。 ",
+      "expect": 0.4
+    },
+    {
+      "name": "contains period / leading-newline",
+      "text": "\n深秋的早晨我带着窗和蜡烛沿着河堤慢慢走。",
+      "expect": 0.4
+    },
+    {
+      "name": "contains period / crlf",
+      "text": "深秋的早晨我带着窗和蜡烛沿着河堤慢慢走。",
+      "expect": 0.4
+    },
+    {
+      "name": "contains period / wrapped",
+      "text": "回答如下：\n深秋的早晨我带着窗和蜡烛沿着河堤慢慢走。\n（完）",
+      "expect": 0.4
+    },
+    {
+      "name": "missing a required word / trailing-space",
+      "text": "深秋的早晨我沿着河堤慢慢走着看着远方的山 ",
+      "expect": 0
+    },
+    {
+      "name": "missing a required word / leading-newline",
+      "text": "\n深秋的早晨我沿着河堤慢慢走着看着远方的山",
+      "expect": 0
+    },
+    {
+      "name": "missing a required word / crlf",
+      "text": "深秋的早晨我沿着河堤慢慢走着看着远方的山",
+      "expect": 0
+    },
+    {
+      "name": "missing a required word / wrapped",
+      "text": "回答如下：\n深秋的早晨我沿着河堤慢慢走着看着远方的山\n（完）",
+      "expect": 0
+    },
+    {
+      "name": "too short / trailing-space",
+      "text": "窗前有蜡烛 ",
+      "expect": 0.5
+    },
+    {
+      "name": "too short / leading-newline",
+      "text": "\n窗前有蜡烛",
+      "expect": 0.5
+    },
+    {
+      "name": "too short / crlf",
+      "text": "窗前有蜡烛",
+      "expect": 0.5
+    }
+  ]
+}

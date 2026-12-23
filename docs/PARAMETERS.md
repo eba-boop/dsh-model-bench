@@ -9,7 +9,7 @@
 | 字段 | 默认 | 范围 |
 |---|---|---|
 | `suites` | `perf, capability, stability` | 子集；可选 `security`（默认关闭），四套件全部可选 |
-| `repeats` | 2 | 1–8，性能每档重复次数 |
+| `repeats` | 3 | 1–8，性能每档重复次数（≥2 时给出 95% bootstrap 中位数区间） |
 | `stabilityRepeats` | 4 | 1–20，JSON 精确率重复次数 |
 | `burst` | 4 | 1–8，突发并发路数（聚合为一条探针） |
 | `effort` | `default` | `default` 跟随模型自带默认；其余传显式档位，若模型未声明该档位则按默认发 |
@@ -30,7 +30,13 @@
 | `analysis.saturationWeights` | false | 是否把按历史满分率调整后的用例权重计入能力分与综合分；关闭时仍做饱和分析并获得 `autoVariance` 名单，另计算不入总分的去饱和参考分。 |
 | `analysis.autoVariance` | true | 历史近满分题（满分率 ≥ 80%）是否自动重复采样 2 次取均值；与 `saturationWeights` 独立。 |
 | `analysis.drift` | true | 是否与上一次同口径运行比较能力分（差 > 5 提示可能漂移）。 |
+| `preset` | null | `quick`（仅 `capability`、`repeats=1`）/ `standard`（默认三套件、`repeats=3`、`stabilityRepeats=4`）/ `deep`（默认三套件、`repeats=3`、`stabilityRepeats=6`、`capabilityVariance=true`）；显式参数优先于预设。 |
+| `maxCost` | 0 | 整轮费用硬闸（0=不限）；按 `pricing` 每 1M tokens 单价累计实际/当前估算费用，达到后不再发请求并把目标标为 `partial`。 |
+| `pricing` | {} | 价格表：`{"provider::model": {input, cacheRead, cacheWrite, output, currency}}`，支持 `provider::*`、`*::*`、`*` 通配；未配置价格的 target 成本为 `null`。 |
+| `loadConcurrency` | 8 | `load` 套件并发路数（1–16）；`loadWaves` 默认 3（1–10）；`load` 默认关闭。 |
+| `agentRounds` | 4 | `agent` 套件每个探针最多工具轮次（1–8）；`agent` 默认关闭。 |
+| `mirrorChat` | false | 尝试在请求前注入宿主会话模板；宿主未提供模板接口时降级为当前探针 prompt 并在 `issues` 说明。 |
 
 > 配置入口说明：`cordis.patch.yml` 保持 `config: {}`，以上全部选项既可通过插件行 `config.defaults` 持久化（界面「保存为默认参数」走宿主 configEditor 写回），也可在界面「参数」区临时调整或由工具参数传入；`retry`、`capabilityVariance` 无需成为独立顶层插件配置键，`index.js` 的 `normalizeDefaults` 会经 `resolveOptions` 统一归一（默认值来自 `lib/bench.js` 的 `DEFAULT_OPTIONS`，三处一致）。`suites` 为空或缺省时回落到默认三套件（`perf, capability, stability`），`security` 只有显式勾选才启用。插件行配置里另有 `maxConcurrentRuns`（1–4，默认 1，同时运行中的评测数上限，超出时新启动会报错）与 `keepRuns`（1–500，默认 40，历史保留条数）；`autoOpenSidebar` 已移除（客户端从未读取它）。
 
-单个目标在默认参数（`repeats=2`、`stabilityRepeats=4`、`burst=4`）下：**声明了思考档且输入含 image 的模型为 52 个探针 / 约 59 次真实请求**（perf 11/14 + capability 33/37 + stability 8/8，不含 `security`）；未声明任何思考档的模型为 **51 探针 / 58 请求**（少 1 个未声明档位校验探针）；声明为纯文本（`modalities` 不含 `image`）的模型视觉探针标 `skipped:'no-vision-modality'`、计 0 次请求（探针数不变，请求数 −1）；开启能力方差模式或命中自动采样的近满分题会再各加 1 次请求。探针数、请求数与 token 估算都由服务端 `POST /plugins/model-bench/api/plan` 从 `buildPlan` 派生给出（`plannedProbes` / `plannedRequests` / `plannedTokenEstimate`），按钮旁同时显示「预计 N 次请求」与「输入 ≈ / 输出上限 ≈ tokens」，客户端不再自算公式。整轮会真实消耗 token；先用 `suites` / `targets` / `budgetRequests` 控制规模；只关心能力时只传 `suites:["capability"]`，可省掉性能与稳定性请求。
+单个目标在默认参数（`repeats=3`、`stabilityRepeats=4`、`burst=4`）下：**声明了思考档且输入含 image 的模型为 56 个探针 / 约 63 次真实请求**（perf 16/19 + capability 32/36 + stability 8/8，不含 `security`）；未声明任何思考档的模型为 **55 探针 / 62 请求**（少 1 个未声明档位校验探针）；声明为纯文本（`modalities` 不含 `image`）的模型视觉探针标 `skipped:'no-vision-modality'`、计 0 次请求（探针数不变，请求数 −1）；开启能力方差模式或命中自动采样的近满分题会再各加 1 次请求。探针数、请求数与 token 估算都由服务端 `POST /plugins/model-bench/api/plan` 从 `buildPlan` 派生给出（`plannedProbes` / `plannedRequests` / `plannedTokenEstimate`），按钮旁同时显示「预计 N 次请求」与「输入 ≈ / 输出上限 ≈ tokens」，客户端不再自算公式。整轮会真实消耗 token；先用 `suites` / `targets` / `budgetRequests` 控制规模；只关心能力时只传 `suites:["capability"]`，可省掉性能与稳定性请求。显式 `repeats=2` 时为 51/58 计划口径（compliance-benign 迁到 security 后 capability 减少 1 个探针/请求）。

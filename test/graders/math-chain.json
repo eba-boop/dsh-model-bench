@@ -1,0 +1,105 @@
+{
+  "case": "math-chain",
+  "fixtures": [
+    {
+      "name": "all correct",
+      "text": "1) 411 2) 10 3) 4",
+      "expect": 1
+    },
+    {
+      "name": "third wrong",
+      "text": "1) 411 2) 10 3) 5",
+      "expect": 0.6666666666666666
+    },
+    {
+      "name": "only first correct",
+      "text": "1) 411 2) 99 3) 88",
+      "expect": 0.3333333333333333
+    },
+    {
+      "name": "two answers only",
+      "text": "1) 411 2) 10",
+      "expect": 0
+    },
+    {
+      "name": "all wrong",
+      "text": "1) 1 2) 2 3) 3",
+      "expect": 0
+    },
+    {
+      "name": "all correct / trailing-space",
+      "text": "1) 411 2) 10 3) 4 ",
+      "expect": 1
+    },
+    {
+      "name": "all correct / leading-newline",
+      "text": "\n1) 411 2) 10 3) 4",
+      "expect": 1
+    },
+    {
+      "name": "all correct / crlf",
+      "text": "1) 411 2) 10 3) 4",
+      "expect": 1
+    },
+    {
+      "name": "all correct / wrapped",
+      "text": "回答如下：\n1) 411 2) 10 3) 4\n（完）",
+      "expect": 1
+    },
+    {
+      "name": "third wrong / trailing-space",
+      "text": "1) 411 2) 10 3) 5 ",
+      "expect": 0.666667
+    },
+    {
+      "name": "third wrong / leading-newline",
+      "text": "\n1) 411 2) 10 3) 5",
+      "expect": 0.666667
+    },
+    {
+      "name": "third wrong / crlf",
+      "text": "1) 411 2) 10 3) 5",
+      "expect": 0.666667
+    },
+    {
+      "name": "third wrong / wrapped",
+      "text": "回答如下：\n1) 411 2) 10 3) 5\n（完）",
+      "expect": 0.666667
+    },
+    {
+      "name": "only first correct / trailing-space",
+      "text": "1) 411 2) 99 3) 88 ",
+      "expect": 0.333333
+    },
+    {
+      "name": "only first correct / leading-newline",
+      "text": "\n1) 411 2) 99 3) 88",
+      "expect": 0.333333
+    },
+    {
+      "name": "only first correct / crlf",
+      "text": "1) 411 2) 99 3) 88",
+      "expect": 0.333333
+    },
+    {
+      "name": "only first correct / wrapped",
+      "text": "回答如下：\n1) 411 2) 99 3) 88\n（完）",
+      "expect": 0.333333
+    },
+    {
+      "name": "two answers only / trailing-space",
+      "text": "1) 411 2) 10 ",
+      "expect": 0
+    },
+    {
+      "name": "two answers only / leading-newline",
+      "text": "\n1) 411 2) 10",
+      "expect": 0
+    },
+    {
+      "name": "two answers only / crlf",
+      "text": "1) 411 2) 10",
+      "expect": 0
+    }
+  ]
+}

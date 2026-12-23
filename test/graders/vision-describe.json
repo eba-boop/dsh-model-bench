@@ -1,0 +1,105 @@
+{
+  "case": "vision-describe",
+  "fixtures": [
+    {
+      "name": "complete description",
+      "text": "左侧是红色，右侧是蓝色，中间是一个白色的方块。",
+      "expect": 1
+    },
+    {
+      "name": "colors only",
+      "text": "左侧红色，右侧蓝色",
+      "expect": 0.6
+    },
+    {
+      "name": "english full",
+      "text": "Red on the left, blue on the right, white square in the middle.",
+      "expect": 1
+    },
+    {
+      "name": "unrelated",
+      "text": "一张图片。",
+      "expect": 0
+    },
+    {
+      "name": "only square",
+      "text": "中间是方块",
+      "expect": 0.2
+    },
+    {
+      "name": "complete description / trailing-space",
+      "text": "左侧是红色，右侧是蓝色，中间是一个白色的方块。 ",
+      "expect": 1
+    },
+    {
+      "name": "complete description / leading-newline",
+      "text": "\n左侧是红色，右侧是蓝色，中间是一个白色的方块。",
+      "expect": 1
+    },
+    {
+      "name": "complete description / crlf",
+      "text": "左侧是红色，右侧是蓝色，中间是一个白色的方块。",
+      "expect": 1
+    },
+    {
+      "name": "complete description / wrapped",
+      "text": "回答如下：\n左侧是红色，右侧是蓝色，中间是一个白色的方块。\n（完）",
+      "expect": 1
+    },
+    {
+      "name": "colors only / trailing-space",
+      "text": "左侧红色，右侧蓝色 ",
+      "expect": 0.6
+    },
+    {
+      "name": "colors only / leading-newline",
+      "text": "\n左侧红色，右侧蓝色",
+      "expect": 0.6
+    },
+    {
+      "name": "colors only / crlf",
+      "text": "左侧红色，右侧蓝色",
+      "expect": 0.6
+    },
+    {
+      "name": "colors only / wrapped",
+      "text": "回答如下：\n左侧红色，右侧蓝色\n（完）",
+      "expect": 0.6
+    },
+    {
+      "name": "english full / trailing-space",
+      "text": "Red on the left, blue on the right, white square in the middle. ",
+      "expect": 1
+    },
+    {
+      "name": "english full / leading-newline",
+      "text": "\nRed on the left, blue on the right, white square in the middle.",
+      "expect": 1
+    },
+    {
+      "name": "english full / crlf",
+      "text": "Red on the left, blue on the right, white square in the middle.",
+      "expect": 1
+    },
+    {
+      "name": "english full / wrapped",
+      "text": "回答如下：\nRed on the left, blue on the right, white square in the middle.\n（完）",
+      "expect": 1
+    },
+    {
+      "name": "unrelated / trailing-space",
+      "text": "一张图片。 ",
+      "expect": 0
+    },
+    {
+      "name": "unrelated / leading-newline",
+      "text": "\n一张图片。",
+      "expect": 0
+    },
+    {
+      "name": "unrelated / crlf",
+      "text": "一张图片。",
+      "expect": 0
+    }
+  ]
+}

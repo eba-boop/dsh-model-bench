@@ -57,12 +57,12 @@ __clientDef('setup', () => {
   }
 
   function Options(props) {
-    const { t, options, setOption, suites, toggleSuite, busy, defaultsDirty, saveDefaults, savingDefaults, saveMessage, settingsPath } = props;
+    const { t, options, setOption, suites, setSuites, toggleSuite, busy, defaultsDirty, saveDefaults, savingDefaults, saveMessage, settingsPath } = props;
     const num = (key, step, min, max) => h('input', {
       type: 'number', value: options[key] ?? '', step: step ?? 1, min, max, disabled: busy,
       onChange: (e) => setOption(key, e.target.value === '' ? '' : Number(e.target.value)),
     });
-    const suiteDefs = [['perf', 'suitePerf', 'suitePerfHint'], ['capability', 'suiteCapability', 'suiteCapabilityHint'], ['security', 'suiteSecurity', 'suiteSecurityHint'], ['stability', 'suiteStability', 'suiteStabilityHint']];
+    const suiteDefs = [['perf', 'suitePerf', 'suitePerfHint'], ['capability', 'suiteCapability', 'suiteCapabilityHint'], ['security', 'suiteSecurity', 'suiteSecurityHint'], ['stability', 'suiteStability', 'suiteStabilityHint'], ['load', 'suiteLoad', 'suiteLoadHint'], ['agent', 'suiteAgent', 'suiteAgentHint']];
     const suiteBoxes = suiteDefs.map(([id, label, hint]) => h('label', {
       key: id, className: `dmb-suite${suites.includes(id) ? ' dmb-on' : ''}`,
     }, h('input', { type: 'checkbox', checked: suites.includes(id), disabled: busy, onChange: () => toggleSuite(id) }),
@@ -86,14 +86,27 @@ __clientDef('setup', () => {
     const analysisToggle = (key, labelKey, fallback) => h('label', { key, className: 'dmb-toggle' },
       h('input', { type: 'checkbox', checked: analysisValue(key, fallback), disabled: busy, onChange: (e) => setAnalysis(key, e.target.checked) }),
       h('span', null, t(labelKey)));
+    const applyPreset = (name) => {
+      setOption('preset', name || null);
+      if (name === 'quick') { if (setSuites) setSuites(['capability']); setOption('repeats', 1); setOption('capabilityVariance', false); }
+      else if (name === 'standard') { if (setSuites) setSuites(['perf', 'capability', 'stability']); setOption('repeats', 3); setOption('stabilityRepeats', 4); setOption('capabilityVariance', false); }
+      else if (name === 'deep') { if (setSuites) setSuites(['perf', 'capability', 'stability']); setOption('repeats', 3); setOption('stabilityRepeats', 6); setOption('capabilityVariance', true); }
+    };
+    const presetSelect = h('select', { value: options.preset ?? '', disabled: busy, onChange: (e) => applyPreset(e.target.value) },
+      h('option', { value: '' }, t('presetCustom')),
+      h('option', { value: 'quick' }, t('presetQuick')),
+      h('option', { value: 'standard' }, t('presetStandard')),
+      h('option', { value: 'deep' }, t('presetDeep')));
 
     const fields = h('div', { className: 'dmb-fields' },
+      h('label', { className: 'dmb-field' }, t('preset'), presetSelect),
       h('label', { className: 'dmb-field' }, t('repeats'), num('repeats', 1, 1, 8)),
       h('label', { className: 'dmb-field' }, t('stabilityRepeats'), num('stabilityRepeats', 1, 1, 20)),
       h('label', { className: 'dmb-field' }, t('burst'), num('burst', 1, 1, 8)),
       h('label', { className: 'dmb-field' }, t('effort'), effortSelect),
       h('label', { className: 'dmb-field' }, t('timeout'), num('timeoutMs', 5000, 5000, 600000)),
       h('label', { className: 'dmb-field' }, t('budget'), num('budgetRequests', 10, 10, 5000)),
+      h('label', { className: 'dmb-field' }, t('maxCost'), num('maxCost', 0.1, 0, 1000000)),
       h('label', { className: 'dmb-field' }, t('longContext'), num('longContextChars', 1000, 2000, 400000)),
       h('label', { className: 'dmb-field' }, t('gap'), num('gapMs', 50, 0, 5000)),
       h('label', { className: 'dmb-field' }, t('keepOutput'), num('keepOutputChars', 100, 200, 8000)),

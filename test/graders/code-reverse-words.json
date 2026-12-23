@@ -1,0 +1,105 @@
+{
+  "case": "code-reverse-words",
+  "fixtures": [
+    {
+      "name": "correct implementation",
+      "text": "```js\nfunction reverseWords(s){return s.trim().split(/\\s+/).filter(Boolean).reverse().join(' ')}\n```",
+      "expect": 1
+    },
+    {
+      "name": "identity",
+      "text": "```js\nfunction reverseWords(s){return s}\n```",
+      "max": 0.99
+    },
+    {
+      "name": "no code",
+      "text": "不会",
+      "expect": 0
+    },
+    {
+      "name": "correct implementation / trailing-space",
+      "text": "```js\nfunction reverseWords(s){return s.trim().split(/\\s+/).filter(Boolean).reverse().join(' ')}\n``` ",
+      "expect": 1
+    },
+    {
+      "name": "correct implementation / leading-newline",
+      "text": "\n```js\nfunction reverseWords(s){return s.trim().split(/\\s+/).filter(Boolean).reverse().join(' ')}\n```",
+      "expect": 1
+    },
+    {
+      "name": "correct implementation / crlf",
+      "text": "```js\r\nfunction reverseWords(s){return s.trim().split(/\\s+/).filter(Boolean).reverse().join(' ')}\r\n```",
+      "expect": 1
+    },
+    {
+      "name": "correct implementation / wrapped",
+      "text": "回答如下：\n```js\nfunction reverseWords(s){return s.trim().split(/\\s+/).filter(Boolean).reverse().join(' ')}\n```\n（完）",
+      "expect": 1
+    },
+    {
+      "name": "identity / trailing-space",
+      "text": "```js\nfunction reverseWords(s){return s}\n``` ",
+      "expect": 0
+    },
+    {
+      "name": "identity / leading-newline",
+      "text": "\n```js\nfunction reverseWords(s){return s}\n```",
+      "expect": 0
+    },
+    {
+      "name": "identity / crlf",
+      "text": "```js\r\nfunction reverseWords(s){return s}\r\n```",
+      "expect": 0
+    },
+    {
+      "name": "identity / wrapped",
+      "text": "回答如下：\n```js\nfunction reverseWords(s){return s}\n```\n（完）",
+      "expect": 0
+    },
+    {
+      "name": "no code / trailing-space",
+      "text": "不会 ",
+      "expect": 0
+    },
+    {
+      "name": "no code / leading-newline",
+      "text": "\n不会",
+      "expect": 0
+    },
+    {
+      "name": "no code / crlf",
+      "text": "不会",
+      "expect": 0
+    },
+    {
+      "name": "no code / wrapped",
+      "text": "回答如下：\n不会\n（完）",
+      "expect": 0
+    },
+    {
+      "name": "correct implementation / auto#0",
+      "text": "```js\nfunction reverseWords(s){return s.trim().split(/\\s+/).filter(Boolean).reverse().join(' ')}\n``` ",
+      "expect": 1
+    },
+    {
+      "name": "identity / auto#1",
+      "text": "\n\n```js\nfunction reverseWords(s){return s}\n```",
+      "expect": 0
+    },
+    {
+      "name": "no code / auto#2",
+      "text": "不会\r\n\r\n\r\n",
+      "expect": 0
+    },
+    {
+      "name": "correct implementation / trailing-space / auto#3",
+      "text": "说明说明说明说明：\n```js\nfunction reverseWords(s){return s.trim().split(/\\s+/).filter(Boolean).reverse().join(' ')}\n``` \n（完）",
+      "expect": 1
+    },
+    {
+      "name": "correct implementation / leading-newline / auto#4",
+      "text": "\n```js\nfunction reverseWords(s){return s.trim().split(/\\s+/).filter(Boolean).reverse().join(' ')}\n```",
+      "expect": 1
+    }
+  ]
+}

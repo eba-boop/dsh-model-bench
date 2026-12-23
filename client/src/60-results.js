@@ -27,7 +27,7 @@ __clientDef('results', () => {
         h('thead', null, h('tr', null,
           h('th', null, t('colTarget')), h('th', null, t('colGrade')),
           h('th', null, h('button', { type: 'button', className: 'dmb-sm', style: { border: 0, padding: '0 2px', background: 'transparent' }, onClick: () => setSortBy('overall') }, `${t('colOverall')}${sortBy === 'overall' ? ' ↓' : ''}`)),
-          h('th', null, t('colCapability')), h('th', null, t('colSpeed')), h('th', null, t('colStability')),
+          h('th', null, t('colCapability')), h('th', null, t('colHardScore')), h('th', null, t('colSpeed')), h('th', null, t('colStability')),
           h('th', null, t('colTtft')), h('th', null, t('colTps')), h('th', null, t('colCache')), h('th', null, t('colBurst')))),
         h('tbody', null, sorted.map((row) => {
           const p = row.perf ?? {};
@@ -39,6 +39,7 @@ __clientDef('results', () => {
             h('td', null, row.status === 'running' || row.status === 'queued' ? h('span', { className: 'dmb-muted' }, t(`status_${row.status}`)) : h(GradeBadge, { grade: row.grade })),
             h('td', { className: 'dmb-num' }, row.status === 'running' || row.status === 'queued' ? '—' : fmtScore(row.axes?.overall)),
             h('td', { className: 'dmb-num' }, row.axes?.capability == null ? '—' : fmtScore(row.axes.capability)),
+            h('td', { className: 'dmb-num' }, row.capability?.byDifficulty?.hard?.score == null ? '—' : `${fmtScore(row.capability.byDifficulty.hard.score)}%`),
             h('td', { className: 'dmb-num' }, row.axes?.speed == null ? '—' : fmtScore(row.axes.speed)),
             h('td', { className: 'dmb-num' }, row.axes?.stability == null ? '—' : fmtScore(row.axes.stability)),
             h('td', { className: 'dmb-num' }, `${fmtMs(p.prefillTTFT?.S)} / ${fmtMs(p.prefillTTFT?.M)} / ${fmtMs(p.prefillTTFT?.L)}`),
@@ -63,6 +64,7 @@ __clientDef('results', () => {
       h('summary', null,
         h('span', { className: 'dmb-mono', style: { fontWeight: 500 } }, label),
         probe.group ? h(Tag, null, probe.group) : null,
+        probe.difficulty ? h(Tag, null, `${t('difficultyBreakdown')}·${probe.difficulty}`) : null,
         probe.skipped ? h('span', { className: 'dmb-pill' }, t('skipped', { reason: skipReasonText(t, probe.skipped) })) : null,
         mean != null ? h('span', { className: `dmb-pill ${state}` }, `${t('scoreCol')} ${(mean * 100).toFixed(0)}%${spread ? ` ${t('scoreSpread', { spread: Math.round(spread * 100) })}` : ''}`) : null,
         Array.isArray(probe.scores) && probe.scores.length > 1 ? h('span', { className: 'dmb-pill', title: t('scoresList') }, probe.scores.map((s) => `${Math.round(s * 100)}%`).join(' / ')) : null,
@@ -73,7 +75,8 @@ __clientDef('results', () => {
         h('span', { className: 'dmb-faint dmb-num', style: { marginLeft: 'auto', fontSize: 11 } }, `${fmtMs(probe.ms)} · ${fmtNum(probe.tps)} ${t('unitTps')}`)),
       h('div', { className: 'dmb-probe-body' },
         h('dl', { className: 'dmb-kv' },
-          h('dt', null, t('noteCol')), h('dd', null, probe.note || (probe.ok ? '—' : (probe.error || probe.code || status))),
+          h('dt', null, t('whyCol')), h('dd', null, probe.why || probe.note || (probe.ok ? '—' : (probe.error || probe.code || status))),
+          probe.parts && Object.keys(probe.parts).length ? h(React.Fragment, null, h('dt', null, t('partsCol')), h('dd', { className: 'dmb-mono' }, Object.entries(probe.parts).map(([key, value]) => `${key}=${typeof value === 'number' ? Math.round(value * 1000) / 1000 : value}`).join(' · '))) : null,
           probe.error ? h(React.Fragment, null, h('dt', null, 'error'), h('dd', { className: 'dmb-mono' }, `${probe.code ?? ''} ${probe.error}`)) : null,
           h('dt', null, t('timeCol')), h('dd', { className: 'dmb-num' }, `${fmtMs(probe.ms)}${probe.ttftMs != null ? ` · ${t('ttftShort')} ${fmtMs(probe.ttftMs)}` : ''}`),
           probe.itlP50Ms != null || probe.itlP95Ms != null ? h(React.Fragment, null, h('dt', null, t('probeItl')), h('dd', { className: 'dmb-num' }, `${fmtMs(probe.itlP50Ms)} / ${fmtMs(probe.itlP95Ms)}${probe.itlSamples != null ? ` · n=${probe.itlSamples}` : ''}`)) : null,
@@ -130,6 +133,7 @@ __clientDef('results', () => {
             h('div', { className: 'dmb-sub', style: { margin: 0 } }, `${t('detailTitle')} · ${target.provider} / ${target.model}${target.effort ? ` · ${t('effectiveEffort')} ${target.effort}` : ''}`)),
         h('div', { className: 'dmb-bar' },
           target.axes?.overall != null ? h('span', { className: 'dmb-pill' }, `${t('colOverall')} ${fmtScore(target.axes.overall)}`) : null,
+          target.speedSource === 'batch' ? h('span', { className: 'dmb-pill dmb-part', title: t('batchHint') }, t('batchBadge')) : null,
           target.speedSource === 'pairwise' ? h('span', { className: 'dmb-pill dmb-part', title: t('pairwiseHint') }, t('pairwiseBadge')) : null,
           h(GradeBadge, { grade: target.grade }),
           h('button', { type: 'button', className: 'dmb-sm', onClick: onClose }, t('closeDetail')))),
@@ -138,6 +142,7 @@ __clientDef('results', () => {
       tab === 'overview' ? h('div', null,
         h('div', { className: 'dmb-stats' },
           h('div', { className: 'dmb-stat' }, h('b', null, target.axes?.capability == null ? '—' : fmtScore(target.axes.capability)), h('span', null, t('colCapability'))),
+          h('div', { className: 'dmb-stat' }, h('b', null, target.capability?.byDifficulty?.hard?.score == null ? '—' : `${fmtScore(target.capability.byDifficulty.hard.score)}%`), h('span', null, `${t('hardScore')} · ${target.capability?.byDifficulty?.hard?.cases ?? 0} 题`)),
           h('div', { className: 'dmb-stat' }, h('b', null, target.axes?.stability == null ? '—' : fmtScore(target.axes.stability)), h('span', null, t('colStability'))),
           h('div', { className: 'dmb-stat' }, h('b', null, `${fmtMs(perf.prefillTTFT?.S)} / ${fmtMs(perf.prefillTTFT?.M)} / ${fmtMs(perf.prefillTTFT?.L)}`), h('span', null, t('colTtft'))),
           h('div', { className: 'dmb-stat' }, h('b', null, fmtMs(perf.prefillTTFT?.ZH)), h('span', null, t('prefillZH'))),
@@ -152,6 +157,7 @@ __clientDef('results', () => {
           h('div', { className: 'dmb-stat' }, h('b', null, perf.cache?.effective ? t('cacheHit') : t('cacheMiss')), h('span', null, `${t('cacheWrite')} ${perf.cache?.firstCacheWrite ?? 0} · ${t('cacheRead')} ${perf.cache?.laterCacheRead ?? 0}`)),
           h('div', { className: 'dmb-stat' }, h('b', null, perf.burst ? `${fmtNum(perf.burst.tps)} ${t('unitTps')}` : '—'), h('span', null, `${t('colBurst')} · ${t('unitMs')} ${perf.burst ? fmtMs(perf.burst.ms) : '—'}`)),
         target.security ? h('div', { className: 'dmb-stat' }, h('b', null, target.security.score == null ? '—' : `${fmtScore(target.security.score)}%`), h('span', null, t('securityScore'))) : null),
+        perf.ci95 ? h('p', { className: 'dmb-hint', style: { marginTop: 10 } }, `${t('ci95Title')}：${['decodeTps'].map((key) => `${key} ${perf.ci95[key] ? `${fmtNum(perf.ci95[key].low)}–${fmtNum(perf.ci95[key].high)} tok/s（${t('samplesCol')} ${perf.ci95[key].n}）` : '—'}`).join('')} · ${['S', 'M', 'L', 'ZH'].map((size) => `TTFT ${size} ${perf.ci95.prefillTTFT?.[size] ? `${fmtNum(perf.ci95.prefillTTFT[size].low, 0)}–${fmtNum(perf.ci95.prefillTTFT[size].high, 0)} ms（${t('samplesCol')} ${perf.ci95.prefillTTFT[size].n}）` : '—'}`).join(' · ')}`) : null,
         confidenceLines(t, target.stability).length ? h('p', { className: 'dmb-hint', style: { marginTop: 10 } }, `${t('confidenceTitle')}：${confidenceLines(t, target.stability).join(' · ')}`) : null,
         h(ContextNote, { t }, t('scopeNote', { min: MIN_SPEED_POOL_FALLBACK })),
         // 长上下文深度曲线：needle-3 三个埋针深度的命中率（不改请求，只按判分结果汇总）。
@@ -164,6 +170,13 @@ __clientDef('results', () => {
             h('thead', null, h('tr', null, h('th', null, t('group')), h('th', null, t('scoreCol')), h('th', null, 'n'))),
             h('tbody', null, Object.entries(target.capability.groups).map(([name, g]) =>
               h('tr', { key: name }, h('td', null, name), h('td', { className: 'dmb-num' }, `${fmtScore(g.score)}%`), h('td', { className: 'dmb-num' }, String(g.cases))))))) : null,
+        target.capability?.byDifficulty ? h('div', { className: 'dmb-table-wrap', style: { marginTop: 8 } },
+          h('table', null,
+            h('thead', null, h('tr', null, h('th', null, t('difficultyBreakdown')), h('th', null, t('scoreCol')), h('th', null, t('samplesCol')))),
+            h('tbody', null, ['hard', 'mid', 'easy'].map((key) => {
+              const d = target.capability.byDifficulty[key];
+              return d ? h('tr', { key }, h('td', null, key), h('td', { className: 'dmb-num' }, d.score == null ? '—' : `${fmtScore(d.score)}%`), h('td', { className: 'dmb-num' }, String(d.cases))) : null;
+            })))) : null,
         target.perf?.burst?.burstDetail ? h('div', { style: { marginTop: 12 } }, h('div', { className: 'dmb-hint' }, t('burstDetail')), h('div', { className: 'dmb-tags' }, target.perf.burst.burstDetail.map((d, i) => h('span', { key: i, className: 'dmb-pill' }, `#${i + 1} ${fmtNum(d.tps)} ${t('unitTps')} · ${fmtMs(d.ms)}${d.ok ? '' : ' ✗'}`)))) : null) : null,
       tab === 'trend' ? h(TrendTab, { t, target }) : null,
       tab === 'perf' ? h('div', null, h(ContextNote, { t }, t('perfContext')), perfProbes.length ? perfProbes.map((p, i) => h(ProbeRow, { key: i, t, probe: p })) : h('div', { className: 'dmb-empty' }, t('noProbes'))) : null,

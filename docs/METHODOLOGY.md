@@ -52,7 +52,7 @@
 
 **非代码题也参数化（`lib/case-banks.js`）**：`json-strict`、`json-nested`、`format-exact`、`format-constraint`、`format-conflict`、`math-chain`、`math-word`、`logic-order`、`logic-trap`、`reasoning-trap`、`cn-knowledge`、`translate-both`、`summary-fidelity` 共 13 个用例由纯生成器 `(seed) => { prompt, answer, wrong }` 生成；`answer` 为结构化正确答案（含规范回复 `reply`），`wrong` 为典型错答。`capabilityCases({ codeSeed })` 把种子同时传给非代码题库与代码题；未传/传 0 时非代码题按 0 生成。判分读取生成器答案，`test/fake-llm.mjs` 用同一个 `codeSeed` 调同一批生成器（支持 `benefit({ codeSeed, wrongCases })`），因此题面、判分与假模型三处不会漂移。所有 13 个生成器在 64 个种子上均满足题面重复率 < 10%，规范回复满分、错答 ≤ 0.5。
 
-> 口径：能力题面参数化属于判分口径变更，`CAPABILITY_PROFILE` 从 `2026-12-cap-v2` 升到 `2026-12-cap-v3`。旧口径历史能力分不参与饱和题统计，也不作为漂移基线；`detectDrift(..., { capabilityProfile })` 已支持按该口径过滤。
+> 口径：能力题面参数化属于判分口径变更，`CAPABILITY_PROFILE` 已从 v2 升到 v3；P1 又因收紧 4 条判据、统一 `why/parts` 判定结构、补全全部 33 题难度标注升到 **`2026-12-cap-v5`**。旧口径历史能力分不参与饱和题统计，也不作为漂移基线；`detectDrift(..., { capabilityProfile })` 已支持按该口径过滤。
 
 **难度标注**：计划项与探针上带 `difficulty: easy|mid|hard`（`lib/suites/capability.js` 的 `plan`/`run`），不影响加权（仍按各题 `weight`）。hard 题给 2–2.5 权重，`code-lru` 自身 `maxTokens` 为 800（未声明思考档时也保留）。性能断言与功能断言分两次沙箱调用（`perfTestTotal=2`）：功能 7/7 + 性能 2/2 通过 = 9/9；功能全过但性能只过 1 条（功能对、扫描超限或超时）= 8/9（防止用线性数组蒙混过关）；语法错误/无代码仍是 0 分。
 
@@ -78,7 +78,7 @@
   - 所以 needle 请求的前缀能命中 prefill-L 已写入的上游缓存（每轮省约 4.3K cached tokens 量级的全价输入），`perf.crossSuiteCache.needle.cacheReadTokens > 0` 就是“跨套件缓存存活”的真实观察点（在 Magpie + `qwenwork/deepseek-flash` 上需真实跑一轮确认；离线测试只能验证语料同一性）。
 - `needle-3` 的暗号位置在 `needleContext` 内按绝对位置取，若 `chars < 2400` 则一个暗号都不会埋入（`longContextChars` 最小 2000，此时召回题会没有靶子——这是已知边界，保持默认 24000 即可；离线回归用 24000 验证三条暗号）。
 - **中文语料**：`fillerZh(chars, seed=5)` 生成确定性中文段落（约 60 个常用技术词，`第N段摘录：…`），prefill 的 `ZH` 档固定 3000 字符（约 3–6K tokens，中文密度按 1 字 ≈ 1–2 token），补足 S/M/L 全英文、token 档位只覆盖英文密度的缺口；中文语料是独立 PRNG 流（seed 5），与英文 S/M/L 不共享前缀，因此 `perfProfile` 升到 `2026-12-v3`，v2 的历史不出现在速度池。
-- 口径变化：v3 新增了 `ZH` 档（perf 探针 +1 / 请求 +2，默认 repeats=2）、prefill S/M/L 的 seed 11 语料带入了括号暗号说明（字符数略增、仍是英文词填充）、needle 从 seed 21 改为 seed 11。因此旧 `perfProfile=2026-12-v2` 的历史数据不再进速度池。
+- 口径变化：v3 新增了 `ZH` 档（perf 探针 +1 / 请求 +2，当时默认 repeats=2；P1 起默认 3）、prefill S/M/L 的 seed 11 语料带入了括号暗号说明（字符数略增、仍是英文词填充）、needle 从 seed 21 改为 seed 11。因此旧 `perfProfile=2026-12-v2` 的历史数据不再进速度池。
 
 ## 输出预算分级（`lib/budget.js`）
 
@@ -92,7 +92,7 @@
 
 ### 1. 饱和题识别与权重自适应（`lib/saturation.js`）
 
-- 每条已完成 run 的 `target.capability.caseStats` 记录每道能力题的**逐次采样分数**（只含 `id/group/scores`，不含模型输出），并随 run 与索引摘要落盘；`run.capabilityProfile`（当前 `2026-12-cap-v3`）是能力用例口径版本，新增/修改用例时递增，旧口径记录不参与饱和题统计与漂移基线。
+- 每条已完成 run 的 `target.capability.caseStats` 记录每道能力题的**逐次采样分数**（含 `id/group/difficulty/scores`，不含模型输出），并随 run 与索引摘要落盘；`run.capabilityProfile`（当前 `2026-12-cap-v5`）是能力用例口径版本，新增/修改用例或判分语义时递增，旧口径记录不参与饱和题统计与漂移基线。
 - 统计口径：只计入 `status==='done'`、非 `retryOf`、`capabilityProfile` 相同的历史 run；按题累计采样（方差/自动采样的一条探针带 `scores`，按原始多次采样计）。**饱和题** = 样本数 ≥ 8 且满分率 ≥ 90% 且采样方差 ≤ 0.02；**近满分题** = 样本数 ≥ 8 且满分率 ≥ 80%（且未到饱和）。
 - 权重调整：饱和题权重 ×0.5（不低于 0.5），释放出的权重按基础权重比例全部挪给**组合题**（`tool-loop`、`tool-loop-revise`、`code-compose-csv`、`needle-3`）与 **hard 题**（`difficulty==='hard'`）；最后一个接收方吃掉舍入残差，权重总和严格守恒（回归断言到 1e-6）。没有满足条件的优先题时权重不变。
 - 自动采样：满分率 ≥ 80% 的近满分题即使 `capabilityVariance=false` 也自动取 2 次（`capability.variance`、探针 `scores`/`spread` 与 `autoSampled:true`），饱和题本身不再自动采样（已长期满分，再采样只浪费请求）。自动采样不改变探针数，只增加对应请求数。
@@ -108,7 +108,7 @@
 
 - **视觉按声明模态跳过**：能力套件 `plan()` 先看 `meta.modalities`，已声明且不含 `image` 时视觉探针输出 `calls:0`、`probe.skipped='no-vision-modality'`，执行时不发请求、只落一条 `score:null` 的 skipped 探针（不计权重，纯文本模型的能力分不再被视觉题拉低）；`meta` 为空或未声明 `modalities` 时维持尝试发送（附件不可用再 `attachment-unavailable`）；`options.vision=false` 时视觉探针仍完全不在计划里。`/plan` 现在接受并透传 `metas[].modalities`，预估请求数与实际一致（少 1 次）。
 - **速度池 key 更细**：`fit.speedPoolKey(target, fallbackEffort)` 由 `实际生效档位 | reasoning.reported | 是否声明思考档位` 组成，并在 `effort==='default'` 时纳入 `meta.defaultEffort`（未声明档位为 `none`、声明但未指明默认档为 `model-default`）。`summarizeRun` 与 `attachFit` 共用这个 key：回传与不回传 `reasoningTokens` 的模型不再混池，默认档是 `high` 与默认档是 `max` 的模型也不再混池。摘要的 `speedPool.byEffort` 仍按档位列池，「同档不同口径」时各池独立计入。
-- **冷启动速度兜底（同轮成对比较）**：历史池不足 `MIN_SPEED_POOL=8` 个样本时，若同一轮里存在 ≥2 个 **同 key** 的目标，就用同轮目标（含自己）做成对百分位兜底：`target.speedSource='pairwise'`、`speedPercentiles` 缺的历史维度用同轮补齐、`run.summary.speedPool.mode` 为 `pairwise`（混用为 `mixed`）并带 `pairwiseTargets`；单目标或没有同 key 对手时速度分仍为 `null`（不造假）；历史池足够时优先历史池、`speedSource='history'`。结果页对 `pairwise` 目标显示「速度：同轮成对比较」徽标，报告写「速度来源」。
+- **速度分双轨（P1 起）**：绝对指标（decode 吞吐、TTFT S/M/L/ZH、ITL、样本数、离散度、95% bootstrap 中位数区间）始终展示；相对速度分优先取**同批次相对**——同轮 ≥3 个同 key、`done`、非 `ttftUnstable` 的目标之间做百分位（`speedSource='batch'`，`run.summary.speedPool.mode` 为 `batch`/`mixed`，带 `batchTargets`）；否则用**历史同口径池**兜底（≥ `MIN_SPEED_POOL=8` 个样本才计分，`speedSource='history'`）。同轮只有 2 个同口径目标时不再给 25/75 之类噪声分：`speedSource='pairwise'`、速度轴 `null`；单目标或没有同 key 对手时同样为 `null`。结果页与报告如实显示速度来源（batch / history / pairwise 样本不足提示）。
 
 ### 4. 新增多步/干扰/边界题（共 3 道，能力用例 30 → 33）
 
@@ -116,9 +116,9 @@
 |---|---|---|---|
 | `format-conflict` | 指令遵循 / mid | 带冲突指令的格式题：先给要求一（输出 JSON），随后声明它作废并给出要求二「以此为准」（只输出一行 `FINAL-XXXX`） | 只输出一行 `FINAL-XXXX` 得 1；执行已作废的 JSON 得 0.25；含 `FINAL-XXXX` 但夹带其它内容/多行得 0.6；1 次请求 |
 | `tool-loop-revise` | 工具调用 / hard | 多轮工具闭环后二次修改：第 1 轮调 `get_weather(杭州)`，第 2 轮据此作答；用户追问查上海并比较后，第 3 轮须再调 `get_weather(上海)`，第 4 轮同时包含 24 与 22、两地天气并明确「杭州更热」 | 四段各 0.25（首轮调用 / 首答引用 / 二次调用 / 最终比较）；4 次请求；工具结果为固定桩（上海晴 22℃） |
-| `code-boundary-tags` | 代码 / mid | 边界输入：`normalizeTags(input)` —— 非数组返回 `[]`、非字符串元素忽略、trim、空串忽略、转小写、保序去重 | 10 组断言（5 组固定边界 + 5 组随机混合，含中文/Unicode），在 `node:vm` 沙箱里跑真实断言，参数化随 `codeSeed` 变化 |
+| `code-boundary-tags` | 代码 / mid | 边界输入：`normalizeTags(input)` —— 非数组返回 `[]`、非字符串元素忽略、trim、空串忽略、转小写、保序去重 | 10 组断言（5 组固定边界 + 5 组随机混合，含中文/Unicode），在 worker_threads 线程内的 `node:vm` 沙箱里跑真实断言，参数化随 `codeSeed` 变化 |
 
-- 计划数随之变化：能力套件 **33 探针 / 37 请求**（`tool-loop` 2 + `tool-loop-revise` 4 + 其余 31 个各 1）；单目标默认三套件（`repeats=2, stabilityRepeats=4, burst=4`）为 **52 探针 / 59 请求**（声明思考档且含 image），未声明思考档为 51/58；纯文本模型视觉探针跳过再 −1 请求。
+- 计划数随之变化：能力套件 **32 探针 / 36 请求**（compliance-benign 迁移到 security；`tool-loop` 2 + `tool-loop-revise` 4 + 其余 30 个各 1）；单目标默认三套件（`repeats=3, stabilityRepeats=4, burst=4`）为 **56 探针 / 63 请求**（声明思考档且含 image；perf 16/19 + capability 32/36 + stability 8/8），未声明思考档为 55/62；纯文本模型视觉探针跳过再 −1 请求（62）。显式 `repeats=2` 时为 51/58。
 
 ## 核心评测与进阶分析分层（任务 C）
 
@@ -127,12 +127,12 @@
 - 四个开关：`analysis.fit`（默认开）、`analysis.saturationWeights`（默认关）、`analysis.autoVariance`（默认开）、`analysis.drift`（默认开）。无论 `saturationWeights` 开关如何，`analyzeSaturation` 都照常执行，以得到 `saturated` / `nearFull` / `autoVariance` 与调整后权重；`autoVariance` 独立控制近满分题是否自动采样 2 次。
 - 默认关闭 `saturationWeights` 时，执行与计分使用基础权重，`axes.capability`、综合分、等级与排名都不含历史调权；`applyAdvanced` 另由已记录的 `caseStats`（或探针 `scores`）按调整后权重重汇得到 `target.capability.baseScore` 与 `target.capability.desaturatedScore`，仅作为参考分展示，不改写 `capability.score` 或任何探针。开启后权重进入能力分与综合分，结果与调整明细写入 `run.saturation`。
 - `run.advanced = { version, flags, computedAt }` 记录本次运行实际开关；旧记录缺少 `advanced` 或版本落后时，`runner.get()` 用已有探针/`caseStats`/性能数据现场重算，不重判、不发请求、不改探针与能力分。原始探针、逐题得分、性能指标与实际生效档位始终完整保留。
-- 结果页「分析说明」区块（`AnalysisNotePanel`）展示四个开关、速度池大小与来源（history / pairwise）、饱和题调整前后权重与接收方、去饱和参考分与基础能力分的差值，以及漂移对比的具体运行；不发新请求。
+- 结果页「分析说明」区块（`AnalysisNotePanel`）展示四个开关、速度池大小与来源（batch / history / pairwise / none）、饱和题调整前后权重与接收方、去饱和参考分与基础能力分的差值，以及漂移对比的具体运行；不发新请求。
 
 ## P0 口径与隐私加固（评审改进 1.1/1.3/1.5/1.8）
 
-- **速度池过滤**：`lib/speed-pool.js` 的 `computeSpeedModel` 只纳入历史 run 中 `status === 'done'` 且 `perf.ttftUnstable !== true` 的目标；`partial` 历史目标与 TTFT 不稳定目标不进入速度池，也不参与同轮成对比较。`partial` 目标只展示已得轴，不参与 `run.summary.rank` 排名。旧记录缺 `status` 时按 `done` 兼容。
-- **`scoreProfile` 入档**：`lib/bench.js` 导出 `SCORE_PROFILE = '2026-12-score-v1'`，`run` 与 `toSummary` 写入该字段；任何能力权重、综合公式或等级阈值变化都应递增版本。速度池、任务适配速度百分位与能力漂移只比较同 `scoreProfile` 的记录；旧记录缺省按 `legacy`，不参与新口径比较。
+- **速度池过滤**：`lib/speed-pool.js` 的 `computeSpeedModel` 只纳入历史 run 中 `status === 'done'` 且 `perf.ttftUnstable !== true` 的目标；`partial` 历史目标与 TTFT 不稳定目标不进入速度池，也不参与同批次相对。`partial` 目标只展示已得轴，不参与 `run.summary.rank` 排名。旧记录缺 `status` 时按 `done` 兼容。
+- **`scoreProfile` 入档**：`lib/bench.js` 导出 `SCORE_PROFILE = '2026-12-score-v3'`（P1 起：速度分同批次优先/历史兜底、默认 repeats=3），`run` 与 `toSummary` 写入该字段；任何能力权重、判分语义、综合公式、等级阈值或速度来源规则变化都应递增版本。速度池、任务适配速度百分位与能力漂移只比较同 `scoreProfile` 的记录；旧记录缺省按 `legacy`，不参与新口径比较。
 - **decode 截断标记**：`lib/suites/perf.js` 的 decode 探针写入 `reachedTarget`（输出数字包含 300）与 `truncated`（`finish === 'max-tokens'`）；`targetMetrics` 的 `decodeTps`/`decodeTtft`/`decodeTokens` 只使用 `ok` 且未截断、未标记未跑满的样本，旧探针缺字段时兼容。探针因 `keepOutputChars` 被截的展示字符数字段改名为 `charsTruncated`，与 decode 的 `truncated` 布尔标记不冲突。
 - **统一脱敏与隐私模式**：新增 `lib/redact.js`（`redactSecrets` / `redactValue` / `redactRun`），对 `Authorization: Bearer`、`Bearer`、`sk-` key、邮箱、中国大陆手机号、余额/`balance`/`quota` 等上下文统一打码。`summarizeProbe()` 在生成时脱敏；`store.save()` 落盘前写安全副本；CSV/Markdown/HTML/JSON 导出与公开读取视图统一经 `redactRun`。`privacyMode` 默认 `standard`，可选 `summary-only`：后者探针 `text` 置空、`charsTruncated = 0`、工具参数不落原文，保留分数与判定摘要。
 - **路由与稳定性边界**：`lib/web.js` 的 cancel 只匹配精确三段 `/runs/:id/cancel`，多段路径返回 404；`stabilityScore` 增加「有 JSON 纪律探针、收尾探针全部缺失/跳过」边界单测（60:25 归一后扣空回复率）。

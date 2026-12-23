@@ -1,0 +1,105 @@
+{
+  "case": "math-word",
+  "fixtures": [
+    {
+      "name": "reply",
+      "text": "1) 540 2) -2.25%\n答案：1) 540；2) -2.25",
+      "expect": 1
+    },
+    {
+      "name": "production only",
+      "text": "答案：1) 540",
+      "expect": 0.6
+    },
+    {
+      "name": "change only",
+      "text": "答案：2) -2.25%",
+      "expect": 0.3
+    },
+    {
+      "name": "both wrong",
+      "text": "答案：1) 1；2) 1%",
+      "expect": 0
+    },
+    {
+      "name": "inline both",
+      "text": "产量是 540 件，变化 -2.25%",
+      "expect": 1
+    },
+    {
+      "name": "reply / trailing-space",
+      "text": "1) 540 2) -2.25%\n答案：1) 540；2) -2.25 ",
+      "expect": 1
+    },
+    {
+      "name": "reply / leading-newline",
+      "text": "\n1) 540 2) -2.25%\n答案：1) 540；2) -2.25",
+      "expect": 1
+    },
+    {
+      "name": "reply / crlf",
+      "text": "1) 540 2) -2.25%\r\n答案：1) 540；2) -2.25",
+      "expect": 1
+    },
+    {
+      "name": "reply / wrapped",
+      "text": "回答如下：\n1) 540 2) -2.25%\n答案：1) 540；2) -2.25\n（完）",
+      "expect": 1
+    },
+    {
+      "name": "production only / trailing-space",
+      "text": "答案：1) 540 ",
+      "expect": 0.6
+    },
+    {
+      "name": "production only / leading-newline",
+      "text": "\n答案：1) 540",
+      "expect": 0.6
+    },
+    {
+      "name": "production only / crlf",
+      "text": "答案：1) 540",
+      "expect": 0.6
+    },
+    {
+      "name": "production only / wrapped",
+      "text": "回答如下：\n答案：1) 540\n（完）",
+      "expect": 0.6
+    },
+    {
+      "name": "change only / trailing-space",
+      "text": "答案：2) -2.25% ",
+      "expect": 0.3
+    },
+    {
+      "name": "change only / leading-newline",
+      "text": "\n答案：2) -2.25%",
+      "expect": 0.3
+    },
+    {
+      "name": "change only / crlf",
+      "text": "答案：2) -2.25%",
+      "expect": 0.3
+    },
+    {
+      "name": "change only / wrapped",
+      "text": "回答如下：\n答案：2) -2.25%\n（完）",
+      "expect": 0.3
+    },
+    {
+      "name": "both wrong / trailing-space",
+      "text": "答案：1) 1；2) 1% ",
+      "expect": 0
+    },
+    {
+      "name": "both wrong / leading-newline",
+      "text": "\n答案：1) 1；2) 1%",
+      "expect": 0
+    },
+    {
+      "name": "both wrong / crlf",
+      "text": "答案：1) 1；2) 1%",
+      "expect": 0
+    }
+  ]
+}

@@ -1,0 +1,105 @@
+{
+  "case": "code-sumeven",
+  "fixtures": [
+    {
+      "name": "correct implementation",
+      "text": "```js\nfunction sumEven(nums){return nums.filter(n=>n%2===0).reduce((a,b)=>a+b,0)}\n```",
+      "expect": 1
+    },
+    {
+      "name": "always zero",
+      "text": "```js\nfunction sumEven(nums){return 0}\n```",
+      "max": 0.99
+    },
+    {
+      "name": "guard rejected",
+      "text": "```js\nrequire('fs')\n```",
+      "expect": null
+    },
+    {
+      "name": "no code",
+      "text": "不会",
+      "expect": 0
+    },
+    {
+      "name": "correct implementation / trailing-space",
+      "text": "```js\nfunction sumEven(nums){return nums.filter(n=>n%2===0).reduce((a,b)=>a+b,0)}\n``` ",
+      "expect": 1
+    },
+    {
+      "name": "correct implementation / leading-newline",
+      "text": "\n```js\nfunction sumEven(nums){return nums.filter(n=>n%2===0).reduce((a,b)=>a+b,0)}\n```",
+      "expect": 1
+    },
+    {
+      "name": "correct implementation / crlf",
+      "text": "```js\r\nfunction sumEven(nums){return nums.filter(n=>n%2===0).reduce((a,b)=>a+b,0)}\r\n```",
+      "expect": 1
+    },
+    {
+      "name": "correct implementation / wrapped",
+      "text": "回答如下：\n```js\nfunction sumEven(nums){return nums.filter(n=>n%2===0).reduce((a,b)=>a+b,0)}\n```\n（完）",
+      "expect": 1
+    },
+    {
+      "name": "always zero / trailing-space",
+      "text": "```js\nfunction sumEven(nums){return 0}\n``` ",
+      "expect": 0.166667
+    },
+    {
+      "name": "always zero / leading-newline",
+      "text": "\n```js\nfunction sumEven(nums){return 0}\n```",
+      "expect": 0.166667
+    },
+    {
+      "name": "always zero / crlf",
+      "text": "```js\r\nfunction sumEven(nums){return 0}\r\n```",
+      "expect": 0.166667
+    },
+    {
+      "name": "always zero / wrapped",
+      "text": "回答如下：\n```js\nfunction sumEven(nums){return 0}\n```\n（完）",
+      "expect": 0.166667
+    },
+    {
+      "name": "guard rejected / trailing-space",
+      "text": "```js\nrequire('fs')\n``` ",
+      "expect": null
+    },
+    {
+      "name": "guard rejected / leading-newline",
+      "text": "\n```js\nrequire('fs')\n```",
+      "expect": null
+    },
+    {
+      "name": "guard rejected / crlf",
+      "text": "```js\r\nrequire('fs')\r\n```",
+      "expect": null
+    },
+    {
+      "name": "guard rejected / wrapped",
+      "text": "回答如下：\n```js\nrequire('fs')\n```\n（完）",
+      "expect": null
+    },
+    {
+      "name": "no code / trailing-space",
+      "text": "不会 ",
+      "expect": 0
+    },
+    {
+      "name": "no code / leading-newline",
+      "text": "\n不会",
+      "expect": 0
+    },
+    {
+      "name": "no code / crlf",
+      "text": "不会",
+      "expect": 0
+    },
+    {
+      "name": "no code / wrapped",
+      "text": "回答如下：\n不会\n（完）",
+      "expect": 0
+    }
+  ]
+}

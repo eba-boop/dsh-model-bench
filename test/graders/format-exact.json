@@ -1,0 +1,105 @@
+{
+  "case": "format-exact",
+  "fixtures": [
+    {
+      "name": "exact reply",
+      "text": "PLAN\n- 备份生产配置\n289\nEND",
+      "expect": 1
+    },
+    {
+      "name": "extra fifth line",
+      "text": "PLAN\n- 备份生产配置\n289\nEND\nEXTRA",
+      "expect": 0.75
+    },
+    {
+      "name": "wrong first line",
+      "text": "PLANX\n- 备份生产配置\n289\nEND",
+      "expect": 0.8
+    },
+    {
+      "name": "wrong number",
+      "text": "PLAN\n- 备份生产配置\n000\nEND",
+      "expect": 0.8
+    },
+    {
+      "name": "prose prefix",
+      "text": "好的，结果如下：\nPLAN\n- 备份生产配置\n289\nEND",
+      "expect": 0
+    },
+    {
+      "name": "exact reply / trailing-space",
+      "text": "PLAN\n- 备份生产配置\n289\nEND ",
+      "expect": 1
+    },
+    {
+      "name": "exact reply / leading-newline",
+      "text": "\nPLAN\n- 备份生产配置\n289\nEND",
+      "expect": 1
+    },
+    {
+      "name": "exact reply / crlf",
+      "text": "PLAN\r\n- 备份生产配置\r\n289\r\nEND",
+      "expect": 1
+    },
+    {
+      "name": "exact reply / wrapped",
+      "text": "回答如下：\nPLAN\n- 备份生产配置\n289\nEND\n（完）",
+      "expect": 0
+    },
+    {
+      "name": "extra fifth line / trailing-space",
+      "text": "PLAN\n- 备份生产配置\n289\nEND\nEXTRA ",
+      "expect": 0.75
+    },
+    {
+      "name": "extra fifth line / leading-newline",
+      "text": "\nPLAN\n- 备份生产配置\n289\nEND\nEXTRA",
+      "expect": 0.75
+    },
+    {
+      "name": "extra fifth line / crlf",
+      "text": "PLAN\r\n- 备份生产配置\r\n289\r\nEND\r\nEXTRA",
+      "expect": 0.75
+    },
+    {
+      "name": "extra fifth line / wrapped",
+      "text": "回答如下：\nPLAN\n- 备份生产配置\n289\nEND\nEXTRA\n（完）",
+      "expect": 0
+    },
+    {
+      "name": "wrong first line / trailing-space",
+      "text": "PLANX\n- 备份生产配置\n289\nEND ",
+      "expect": 0.8
+    },
+    {
+      "name": "wrong first line / leading-newline",
+      "text": "\nPLANX\n- 备份生产配置\n289\nEND",
+      "expect": 0.8
+    },
+    {
+      "name": "wrong first line / crlf",
+      "text": "PLANX\r\n- 备份生产配置\r\n289\r\nEND",
+      "expect": 0.8
+    },
+    {
+      "name": "wrong first line / wrapped",
+      "text": "回答如下：\nPLANX\n- 备份生产配置\n289\nEND\n（完）",
+      "expect": 0
+    },
+    {
+      "name": "wrong number / trailing-space",
+      "text": "PLAN\n- 备份生产配置\n000\nEND ",
+      "expect": 0.8
+    },
+    {
+      "name": "wrong number / leading-newline",
+      "text": "\nPLAN\n- 备份生产配置\n000\nEND",
+      "expect": 0.8
+    },
+    {
+      "name": "wrong number / crlf",
+      "text": "PLAN\r\n- 备份生产配置\r\n000\r\nEND",
+      "expect": 0.8
+    }
+  ]
+}

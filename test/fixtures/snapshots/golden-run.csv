@@ -1,0 +1,4 @@
+target,suite,label,case,group,ok,score,note,why,parts,difficulty,ms,ttftMs,tps,inputTokens,outputTokens,cacheReadTokens,cacheWriteTokens,reasoningTokens,finish,code,error,chunks,maxGapMs,text
+"Alpha Fast","capability","json-strict","json-strict","结构化","true","0.75","age 顺序错误: 22,54,27","age 顺序错误: 22,54,27","{""json"":1,""structure"":1,""name"":1,""age"":0,""city"":1}","mid","","","","","","","","","","","","","",""
+"Alpha Fast","capability","logic-trap","logic-trap","推理","true","1","正确（7 元，把最后一次买卖价差 3 元当利润的误答已排除）","正确（7 元，把最后一次买卖价差 3 元当利润的误答已排除）","{""correct"":1,""wrongTrap"":0}","mid","","","","","","","","","","","","","",""
+"Alpha Fast","capability","code-lru","code-lru","代码","true","0.8","沙箱 5/5 · t1: got 1, want 2","沙箱 5/5 · t1: got 1, want 2","{""functional"":0.8}","hard","","","","","","","","","","","","","",""

@@ -75,18 +75,23 @@ check('codeSeed empty is treated as seed 0 for static cases; non-code prompts ch
   assert.notEqual(defOf(1, 'json-nested').prompt, defOf(2, 'json-nested').prompt);
 });
 
-check('default plan counts are unchanged and capability profile is bumped to cap-v3', () => {
-  const options = resolveOptions({ suites: ['perf', 'capability', 'stability'], repeats: 2, stabilityRepeats: 4, burst: 4 });
+check('P2 default plan counts with repeats=3 (capability 32 after dedupe) and profile cap-v5', () => {
+  const options = resolveOptions({ suites: ['perf', 'capability', 'stability'], stabilityRepeats: 4, burst: 4 });
   const withMeta = { efforts: ['low', 'high'], modalities: ['text', 'image'] };
   const plan = buildPlan(options, withMeta);
-  assert.equal(plan.length, 52);
-  assert.equal(plan.reduce((sum, item) => sum + item.calls, 0), 59);
-  const plain = buildPlan(resolveOptions({ suites: ['perf', 'capability', 'stability'], repeats: 2, stabilityRepeats: 4, burst: 4 }), { efforts: [], modalities: ['text', 'image'] });
-  assert.equal(plain.length, 51);
-  assert.equal(plain.reduce((sum, item) => sum + item.calls, 0), 58);
+  // 默认 repeats 3：perf 16/19；capability 32/36（compliance-benign 迁移至 security）；stability 8/8。
+  assert.equal(plan.length, 56);
+  assert.equal(plan.reduce((sum, item) => sum + item.calls, 0), 63);
+  const plain = buildPlan(resolveOptions({ suites: ['perf', 'capability', 'stability'], stabilityRepeats: 4, burst: 4 }), { efforts: [], modalities: ['text', 'image'] });
+  assert.equal(plain.length, 55);
+  assert.equal(plain.reduce((sum, item) => sum + item.calls, 0), 62);
   const text = buildPlan(options, { efforts: ['low', 'high'], modalities: ['text'] });
-  assert.equal(text.reduce((sum, item) => sum + item.calls, 0), 58);
-  assert.equal(CAPABILITY_PROFILE, '2026-12-cap-v3');
+  assert.equal(text.reduce((sum, item) => sum + item.calls, 0), 62);
+  // 显式 repeats=2：perf 11/14 + capability 32/36 + stability 8/8 = 51 探针 / 58 请求
+  const legacy = buildPlan(resolveOptions({ suites: ['perf', 'capability', 'stability'], repeats: 2, stabilityRepeats: 4, burst: 4 }), withMeta);
+  assert.equal(legacy.length, 51);
+  assert.equal(legacy.reduce((sum, item) => sum + item.calls, 0), 58);
+  assert.equal(CAPABILITY_PROFILE, '2026-12-cap-v5');
 });
 
 check('fake-llm uses same seed and wrongCases branches', async () => {

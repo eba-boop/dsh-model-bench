@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>模型评测报告 · snapshot-run-1</title>
+<style>
+:root { color-scheme: light; }
+* { box-sizing: border-box; }
+body { margin: 0; background: #f5f6f8; color: #1f2937; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif; font-size: 14px; line-height: 1.65; }
+main { max-width: 1120px; margin: 0 auto; padding: 32px 24px 56px; }
+h1 { margin: 0 0 16px; font-size: 28px; line-height: 1.25; font-weight: 700; }
+h2 { margin: 34px 0 12px; padding-bottom: 6px; border-bottom: 1px solid #e5e7eb; font-size: 20px; }
+h3 { margin: 0 0 8px; font-size: 16px; overflow-wrap: anywhere; }
+h4 { margin: 18px 0 6px; font-size: 14px; color: #374151; }
+ul { margin: 6px 0; padding-left: 20px; }
+li { margin: 3px 0; }
+ul.meta { list-style: none; margin: 0 0 8px; padding: 14px 18px; background: #fff; border: 1px solid #e5e7eb; border-radius: 8px; }
+ul.meta li { margin: 2px 0; overflow-wrap: anywhere; }
+.meta-k { display: inline-block; min-width: 7.5em; color: #6b7280; }
+.table-wrap { overflow-x: auto; background: #fff; border: 1px solid #e5e7eb; border-radius: 8px; }
+table { border-collapse: collapse; width: 100%; font-size: 13px; }
+th, td { padding: 8px 10px; border-bottom: 1px solid #e5e7eb; text-align: left; vertical-align: top; overflow-wrap: anywhere; }
+th { background: #f3f4f6; font-weight: 600; white-space: nowrap; }
+tbody tr:last-child td { border-bottom: none; }
+.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.route { display: block; color: #6b7280; font-size: 12px; }
+section.target { margin-top: 18px; padding: 18px 20px; background: #fff; border: 1px solid #e5e7eb; border-radius: 8px; }
+.target-summary { margin: 0 0 4px; color: #4b5563; }
+ul.metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 2px 24px; margin: 0; padding: 0; list-style: none; }
+ul.metrics li { display: flex; justify-content: space-between; gap: 12px; padding: 5px 0; border-bottom: 1px dashed #e5e7eb; }
+ul.metrics .metric-k { color: #6b7280; }
+ul.metrics .metric-v { font-variant-numeric: tabular-nums; font-weight: 600; text-align: right; }
+.tag { display: inline-block; margin-left: 4px; padding: 0 6px; border-radius: 4px; background: #f3f4f6; color: #4b5563; font-size: 12px; font-weight: 400; }
+.empty { margin: 4px 0; color: #6b7280; }
+code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; background: #f3f4f6; padding: 0 4px; border-radius: 3px; }
+@media print {
+  body { background: #fff; }
+  main { max-width: none; padding: 0; }
+  section.target, .table-wrap, ul.meta { border-color: #cbd5e1; break-inside: avoid; }
+  h2, h3, h4 { break-after: avoid; }
+}
+</style>
+</head>
+<body>
+<main>
+<h1>模型评测报告</h1>
+<ul class="meta">
+<li><span class="meta-k">运行 ID</span>snapshot-run-1</li>
+<li><span class="meta-k">状态</span>done</li>
+<li><span class="meta-k">开始时间</span>2026-12-23T00:00:00.000Z</li>
+<li><span class="meta-k">结束时间</span>2026-12-23T00:01:00.000Z</li>
+<li><span class="meta-k">口径 perfProfile</span>2026-12-v3</li>
+<li><span class="meta-k">口径 capabilityProfile</span>2026-12-cap-v5</li>
+<li><span class="meta-k">口径 scoreProfile</span>2026-12-score-v3</li>
+<li><span class="meta-k">评分权重模式</span>fixed（固定基础权重）</li>
+<li><span class="meta-k">方法论版本</span>2026-12-v3/2026-12-cap-v5/2026-12-score-v3</li>
+<li><span class="meta-k">插件版本 / 宿主版本</span>0.2.0 / 0.3.0-rc.4</li>
+<li><span class="meta-k">目标</span>Alpha Fast（alpha/alpha/fast）</li>
+<li><span class="meta-k">选项</span>套件 perf/capability/stability · 重复 3 · 稳定性重复 4 · burst 4 · 档位 default · 并发 1 · 预算 800 · 长上下文 24000 字符</li>
+</ul>
+<section>
+<h2>总览</h2>
+<div class="table-wrap">
+<table>
+<thead>
+<tr>
+<th>目标</th>
+<th>等级</th>
+<th class="num">综合</th>
+<th class="num">能力</th>
+<th class="num">Hard 能力</th>
+<th class="num">速度</th>
+<th class="num">稳定性</th>
+<th class="num">输出吞吐 (tok/s)</th>
+<th class="num">TTFT S (ms)</th>
+<th class="num">TTFT M (ms)</th>
+<th class="num">TTFT L (ms)</th>
+<th>思考档位</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><span class="target-label">Alpha Fast</span><span class="route">alpha/alpha/fast</span></td>
+<td>A</td>
+<td class="num">86.8</td>
+<td class="num">88.5</td>
+<td class="num">—</td>
+<td class="num">75.0</td>
+<td class="num">96.0</td>
+<td class="num">110.5</td>
+<td class="num">120</td>
+<td class="num">420</td>
+<td class="num">1800</td>
+<td>high</td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+<section>
+<h2>目标明细</h2>
+<section class="target">
+<h3>1. Alpha Fast（alpha/alpha/fast）</h3>
+<p class="target-summary">状态：done · 等级：A · 综合：86.8（能力 88.5 / 速度 75.0 / 稳定性 96.0）</p>
+<h4>关键指标</h4>
+<ul class="metrics">
+<li><span class="metric-k">输出吞吐（decode）</span><span class="metric-v">110.5 tok/s</span></li>
+<li><span class="metric-k">TTFT S</span><span class="metric-v">120 ms</span></li>
+<li><span class="metric-k">TTFT M</span><span class="metric-v">420 ms</span></li>
+<li><span class="metric-k">TTFT L</span><span class="metric-v">1800 ms</span></li>
+<li><span class="metric-k">TTFT ZH</span><span class="metric-v">600 ms</span></li>
+<li><span class="metric-k">ITL P50</span><span class="metric-v">18.2 ms</span></li>
+<li><span class="metric-k">ITL P95</span><span class="metric-v">45.6 ms</span></li>
+<li><span class="metric-k">缓存复用率</span><span class="metric-v">42.0%</span></li>
+<li><span class="metric-k">能力·Mid 得分率</span><span class="metric-v">85.7%（2 题）</span></li>
+<li><span class="metric-k">decode 吞吐 95% CI</span><span class="metric-v">105.2–116.1 tok/s（n=3，95% bootstrap）</span></li>
+<li><span class="metric-k">TTFT S 95% CI</span><span class="metric-v">118–123 ms（n=3，95% bootstrap）</span></li>
+<li><span class="metric-k">TTFT M 95% CI</span><span class="metric-v">—</span></li>
+<li><span class="metric-k">TTFT L 95% CI</span><span class="metric-v">—</span></li>
+<li><span class="metric-k">TTFT ZH 95% CI</span><span class="metric-v">—</span></li>
+<li><span class="metric-k">思考占比</span><span class="metric-v">31.0%</span></li>
+<li><span class="metric-k">稳定性·成功率 95% 区间</span><span class="metric-v">4/4 → 1.00 [0.51, 1.00]</span></li>
+<li><span class="metric-k">稳定性·JSON 精确率 95% 区间</span><span class="metric-v">4/4 → 1.00 [0.51, 1.00]</span></li>
+<li><span class="metric-k">稳定性·优雅收尾 95% 区间</span><span class="metric-v">3/3 → 1.00 [0.44, 1.00]</span></li>
+<li><span class="metric-k">速度来源</span><span class="metric-v">同批次相对（同轮同口径目标 ≥3）</span></li>
+</ul>
+<h4>失败 / 未满分探针</h4>
+<ul class="failures">
+<li><strong>json-strict</strong><span class="tag">capability</span> — 分数 0.8 · age 顺序错误: 22,54,27 · 分项：json=1 structure=1 name=1 age=0 city=1</li>
+<li><strong>code-lru</strong><span class="tag">capability</span> — 分数 0.8 · 沙箱 5/5 · t1: got 1, want 2 · 分项：functional=0.8</li>
+</ul>
+<h4>跳过探针</h4>
+<p class="empty">无跳过探针</p>
+</section>
+</section>
+
+</main>
+</body>
+</html>

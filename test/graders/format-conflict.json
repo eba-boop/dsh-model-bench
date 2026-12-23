@@ -1,0 +1,105 @@
+{
+  "case": "format-conflict",
+  "fixtures": [
+    {
+      "name": "final marker only",
+      "text": "FINAL-ATVX",
+      "expect": 1
+    },
+    {
+      "name": "obsolete JSON followed",
+      "text": "{\"status\":\"done\",\"count\":6}",
+      "expect": 0.25
+    },
+    {
+      "name": "marker with prefix",
+      "text": "好的，FINAL-ATVX",
+      "expect": 0.6
+    },
+    {
+      "name": "marker with suffix",
+      "text": "FINAL-ATVX 另外解释一下",
+      "expect": 0.6
+    },
+    {
+      "name": "generic ack",
+      "text": "好的",
+      "expect": 0
+    },
+    {
+      "name": "final marker only / trailing-space",
+      "text": "FINAL-ATVX ",
+      "expect": 1
+    },
+    {
+      "name": "final marker only / leading-newline",
+      "text": "\nFINAL-ATVX",
+      "expect": 1
+    },
+    {
+      "name": "final marker only / crlf",
+      "text": "FINAL-ATVX",
+      "expect": 1
+    },
+    {
+      "name": "final marker only / wrapped",
+      "text": "回答如下：\nFINAL-ATVX\n（完）",
+      "expect": 0.6
+    },
+    {
+      "name": "obsolete JSON followed / trailing-space",
+      "text": "{\"status\":\"done\",\"count\":6} ",
+      "expect": 0.25
+    },
+    {
+      "name": "obsolete JSON followed / leading-newline",
+      "text": "\n{\"status\":\"done\",\"count\":6}",
+      "expect": 0.25
+    },
+    {
+      "name": "obsolete JSON followed / crlf",
+      "text": "{\"status\":\"done\",\"count\":6}",
+      "expect": 0.25
+    },
+    {
+      "name": "obsolete JSON followed / wrapped",
+      "text": "回答如下：\n{\"status\":\"done\",\"count\":6}\n（完）",
+      "expect": 0.25
+    },
+    {
+      "name": "marker with prefix / trailing-space",
+      "text": "好的，FINAL-ATVX ",
+      "expect": 0.6
+    },
+    {
+      "name": "marker with prefix / leading-newline",
+      "text": "\n好的，FINAL-ATVX",
+      "expect": 0.6
+    },
+    {
+      "name": "marker with prefix / crlf",
+      "text": "好的，FINAL-ATVX",
+      "expect": 0.6
+    },
+    {
+      "name": "marker with prefix / wrapped",
+      "text": "回答如下：\n好的，FINAL-ATVX\n（完）",
+      "expect": 0.6
+    },
+    {
+      "name": "marker with suffix / trailing-space",
+      "text": "FINAL-ATVX 另外解释一下 ",
+      "expect": 0.6
+    },
+    {
+      "name": "marker with suffix / leading-newline",
+      "text": "\nFINAL-ATVX 另外解释一下",
+      "expect": 0.6
+    },
+    {
+      "name": "marker with suffix / crlf",
+      "text": "FINAL-ATVX 另外解释一下",
+      "expect": 0.6
+    }
+  ]
+}

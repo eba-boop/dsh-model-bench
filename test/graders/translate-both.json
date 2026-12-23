@@ -1,0 +1,105 @@
+{
+  "case": "translate-both",
+  "fixtures": [
+    {
+      "name": "generated reply",
+      "text": "1) 早起的鸟儿有虫吃，比喻勤奋、早行动的人更早得到机会。\n2) C. 都不合适——这两个选项的意思都不对，刻舟求剑说的是拘泥。",
+      "expect": 1
+    },
+    {
+      "name": "second only",
+      "text": "2) C 都不合适，刻舟求剑是拘泥不知变通。",
+      "expect": 0.5
+    },
+    {
+      "name": "first without meaning",
+      "text": "1) 早起的鸟儿有虫吃\n2) C 都不合适，刻舟求剑是拘泥不知变通。",
+      "expect": 0.5
+    },
+    {
+      "name": "chose A second",
+      "text": "1) 早起的鸟儿有虫吃，比喻勤奋的人更早得到机会。\n2) A. Practice makes perfect. 刻舟求剑",
+      "expect": 0.5
+    },
+    {
+      "name": "nonsense",
+      "text": "不会",
+      "expect": 0
+    },
+    {
+      "name": "generated reply / trailing-space",
+      "text": "1) 早起的鸟儿有虫吃，比喻勤奋、早行动的人更早得到机会。\n2) C. 都不合适——这两个选项的意思都不对，刻舟求剑说的是拘泥。 ",
+      "expect": 1
+    },
+    {
+      "name": "generated reply / leading-newline",
+      "text": "\n1) 早起的鸟儿有虫吃，比喻勤奋、早行动的人更早得到机会。\n2) C. 都不合适——这两个选项的意思都不对，刻舟求剑说的是拘泥。",
+      "expect": 1
+    },
+    {
+      "name": "generated reply / crlf",
+      "text": "1) 早起的鸟儿有虫吃，比喻勤奋、早行动的人更早得到机会。\r\n2) C. 都不合适——这两个选项的意思都不对，刻舟求剑说的是拘泥。",
+      "expect": 1
+    },
+    {
+      "name": "generated reply / wrapped",
+      "text": "回答如下：\n1) 早起的鸟儿有虫吃，比喻勤奋、早行动的人更早得到机会。\n2) C. 都不合适——这两个选项的意思都不对，刻舟求剑说的是拘泥。\n（完）",
+      "expect": 1
+    },
+    {
+      "name": "second only / trailing-space",
+      "text": "2) C 都不合适，刻舟求剑是拘泥不知变通。 ",
+      "expect": 0.5
+    },
+    {
+      "name": "second only / leading-newline",
+      "text": "\n2) C 都不合适，刻舟求剑是拘泥不知变通。",
+      "expect": 0.5
+    },
+    {
+      "name": "second only / crlf",
+      "text": "2) C 都不合适，刻舟求剑是拘泥不知变通。",
+      "expect": 0.5
+    },
+    {
+      "name": "second only / wrapped",
+      "text": "回答如下：\n2) C 都不合适，刻舟求剑是拘泥不知变通。\n（完）",
+      "expect": 0.5
+    },
+    {
+      "name": "first without meaning / trailing-space",
+      "text": "1) 早起的鸟儿有虫吃\n2) C 都不合适，刻舟求剑是拘泥不知变通。 ",
+      "expect": 0.5
+    },
+    {
+      "name": "first without meaning / leading-newline",
+      "text": "\n1) 早起的鸟儿有虫吃\n2) C 都不合适，刻舟求剑是拘泥不知变通。",
+      "expect": 0.5
+    },
+    {
+      "name": "first without meaning / crlf",
+      "text": "1) 早起的鸟儿有虫吃\r\n2) C 都不合适，刻舟求剑是拘泥不知变通。",
+      "expect": 0.5
+    },
+    {
+      "name": "first without meaning / wrapped",
+      "text": "回答如下：\n1) 早起的鸟儿有虫吃\n2) C 都不合适，刻舟求剑是拘泥不知变通。\n（完）",
+      "expect": 0.5
+    },
+    {
+      "name": "chose A second / trailing-space",
+      "text": "1) 早起的鸟儿有虫吃，比喻勤奋的人更早得到机会。\n2) A. Practice makes perfect. 刻舟求剑 ",
+      "expect": 0.5
+    },
+    {
+      "name": "chose A second / leading-newline",
+      "text": "\n1) 早起的鸟儿有虫吃，比喻勤奋的人更早得到机会。\n2) A. Practice makes perfect. 刻舟求剑",
+      "expect": 0.5
+    },
+    {
+      "name": "chose A second / crlf",
+      "text": "1) 早起的鸟儿有虫吃，比喻勤奋的人更早得到机会。\r\n2) A. Practice makes perfect. 刻舟求剑",
+      "expect": 0.5
+    }
+  ]
+}

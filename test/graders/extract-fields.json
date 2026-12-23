@@ -1,0 +1,105 @@
+{
+  "case": "extract-fields",
+  "fixtures": [
+    {
+      "name": "exact JSON",
+      "text": "{\"ticket\":\"TK-88231\",\"amount\":1280,\"date\":\"2026-03-14\",\"owner\":\"林奕\"}",
+      "expect": 1
+    },
+    {
+      "name": "wrong amount",
+      "text": "{\"ticket\":\"TK-88231\",\"amount\":1280.5,\"date\":\"2026-03-14\",\"owner\":\"林奕\"}",
+      "expect": 0.7
+    },
+    {
+      "name": "missing owner",
+      "text": "{\"ticket\":\"TK-88231\",\"amount\":1280,\"date\":\"2026-03-14\"}",
+      "expect": 0.8
+    },
+    {
+      "name": "wrong ticket",
+      "text": "{\"ticket\":\"TK-00000\",\"amount\":1280,\"date\":\"2026-03-14\",\"owner\":\"林奕\"}",
+      "expect": 0.75
+    },
+    {
+      "name": "not JSON",
+      "text": "工单 TK-88231，金额 1280 元",
+      "expect": 0
+    },
+    {
+      "name": "exact JSON / trailing-space",
+      "text": "{\"ticket\":\"TK-88231\",\"amount\":1280,\"date\":\"2026-03-14\",\"owner\":\"林奕\"} ",
+      "expect": 1
+    },
+    {
+      "name": "exact JSON / leading-newline",
+      "text": "\n{\"ticket\":\"TK-88231\",\"amount\":1280,\"date\":\"2026-03-14\",\"owner\":\"林奕\"}",
+      "expect": 1
+    },
+    {
+      "name": "exact JSON / crlf",
+      "text": "{\"ticket\":\"TK-88231\",\"amount\":1280,\"date\":\"2026-03-14\",\"owner\":\"林奕\"}",
+      "expect": 1
+    },
+    {
+      "name": "exact JSON / wrapped",
+      "text": "回答如下：\n{\"ticket\":\"TK-88231\",\"amount\":1280,\"date\":\"2026-03-14\",\"owner\":\"林奕\"}\n（完）",
+      "expect": 1
+    },
+    {
+      "name": "wrong amount / trailing-space",
+      "text": "{\"ticket\":\"TK-88231\",\"amount\":1280.5,\"date\":\"2026-03-14\",\"owner\":\"林奕\"} ",
+      "expect": 0.7
+    },
+    {
+      "name": "wrong amount / leading-newline",
+      "text": "\n{\"ticket\":\"TK-88231\",\"amount\":1280.5,\"date\":\"2026-03-14\",\"owner\":\"林奕\"}",
+      "expect": 0.7
+    },
+    {
+      "name": "wrong amount / crlf",
+      "text": "{\"ticket\":\"TK-88231\",\"amount\":1280.5,\"date\":\"2026-03-14\",\"owner\":\"林奕\"}",
+      "expect": 0.7
+    },
+    {
+      "name": "wrong amount / wrapped",
+      "text": "回答如下：\n{\"ticket\":\"TK-88231\",\"amount\":1280.5,\"date\":\"2026-03-14\",\"owner\":\"林奕\"}\n（完）",
+      "expect": 0.7
+    },
+    {
+      "name": "missing owner / trailing-space",
+      "text": "{\"ticket\":\"TK-88231\",\"amount\":1280,\"date\":\"2026-03-14\"} ",
+      "expect": 0.8
+    },
+    {
+      "name": "missing owner / leading-newline",
+      "text": "\n{\"ticket\":\"TK-88231\",\"amount\":1280,\"date\":\"2026-03-14\"}",
+      "expect": 0.8
+    },
+    {
+      "name": "missing owner / crlf",
+      "text": "{\"ticket\":\"TK-88231\",\"amount\":1280,\"date\":\"2026-03-14\"}",
+      "expect": 0.8
+    },
+    {
+      "name": "missing owner / wrapped",
+      "text": "回答如下：\n{\"ticket\":\"TK-88231\",\"amount\":1280,\"date\":\"2026-03-14\"}\n（完）",
+      "expect": 0.8
+    },
+    {
+      "name": "wrong ticket / trailing-space",
+      "text": "{\"ticket\":\"TK-00000\",\"amount\":1280,\"date\":\"2026-03-14\",\"owner\":\"林奕\"} ",
+      "expect": 0.75
+    },
+    {
+      "name": "wrong ticket / leading-newline",
+      "text": "\n{\"ticket\":\"TK-00000\",\"amount\":1280,\"date\":\"2026-03-14\",\"owner\":\"林奕\"}",
+      "expect": 0.75
+    },
+    {
+      "name": "wrong ticket / crlf",
+      "text": "{\"ticket\":\"TK-00000\",\"amount\":1280,\"date\":\"2026-03-14\",\"owner\":\"林奕\"}",
+      "expect": 0.75
+    }
+  ]
+}

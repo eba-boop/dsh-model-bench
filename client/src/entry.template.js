@@ -1,6 +1,6 @@
 /* 渠道模型评测 —— 浏览器端。由 scripts/build-client.mjs 生成，请修改 client/src/ 后重新构建。 */
 window.__ModuleLoader__.load({
-  id: '@local/dsh-model-bench',
+  id: 'dsh-model-bench',
   factory(require) {
     const React = require('react');
     const h = React.createElement;

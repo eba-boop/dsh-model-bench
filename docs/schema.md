@@ -1,0 +1,58 @@
+# Run JSON 结构说明（P2，精简版）
+
+> 机器可读出口：`GET /plugins/model-bench/api/runs/:id`（完整 run；`?brief=1` 省略 probes）与导出 JSON。字段随版本只增不改语义；旧记录缺省字段按 `null`/`legacy` 兼容。
+
+## 顶层
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| `id` | string | 运行 ID（时间戳-随机） |
+| `schemaVersion` | number | run 存储 schema 版本 |
+| `status` | string | `running` / `done` / `cancelled` / `cancelling` / `partial`（retryOf） |
+| `createdAt` / `finishedAt` | ISO string | 起止时间 |
+| `retryOf` | string\|null | 失败重跑来源 runId；重跑记录不入速度池/漂移 |
+| `options` | object | 归一化后的完整选项：`suites`、`preset`、`repeats`、`stabilityRepeats`、`maxCost`、`pricing`、`loadConcurrency`、`loadWaves`、`agentRounds`、`mirrorChat`、`analysis` 等 |
+| `perfProfile` / `capabilityProfile` / `scoreProfile` | string | 口径版本（当前 `2026-12-v3` / `2026-12-cap-v5` / `2026-12-score-v3`） |
+| `methodologyVersion` | string | `perfProfile/capabilityProfile/scoreProfile` 合并版本 |
+| `weightMode` | string | `fixed`（默认固定权重）或 `adaptive`（开启 saturationWeights） |
+| `pluginVersion` / `hostVersion` | string\|null | 插件与宿主版本（启动自检带入） |
+| `hostInfo` | object\|null | 启动能力探测快照（llm/webServer/configEditor/attachments/tools/chatTemplate） |
+| `cost` | object\|null | 实际成本：`{currency, mixedCurrency, total, byTarget[], bySuite{}}`；未配置价格为 null |
+| `counts` | object | `{calls, tokensIn, cacheReadTokens, cacheWriteTokens, tokensOut}` |
+| `summary` | object | 汇总：`speedPool`、`truncation`、`rank`、`weightMode`、`cost` 等 |
+| `saturation` / `advanced` | object | 饱和分析与进阶分析缓存 |
+| `issues` | string[] | 运行级问题（预算/费用耗尽、分析初始化失败等） |
+| `targets` | Target[] | 见下 |
+
+## Target
+
+| 字段 | 说明 |
+|---|---|
+| `key` / `provider` / `model` / `label` / `status` / `effort` / `grade` / `meta` | 路由、状态、实际生效档位、等级、模型声明 |
+| `axes` | `{capability, speed, stability, overall}`（0–100 或 null） |
+| `capability` | `{score, cases, skipped[], groups{}, byDifficulty{easy,mid,hard}, variance[], caseStats[], baseScore, desaturatedScore, desaturatedDelta}` |
+| `perf` | 绝对指标：`prefillTTFT{S,M,L,ZH}`、`decodeTps`、`itlP50Ms/P95Ms`、`burst`、`cacheReuse`、`reasoning`、`ttftJitter`、`ttftUnstable`、`longContext`、`samples`、`ci95`、`spread` |
+| `speedSource` | `batch` / `history` / `pairwise`（样本不足、不计分）/ `null` |
+| `speedReason` | `ttft-unstable` / `pairwise-too-small` / `insufficient-samples` / null |
+| `speedPercentiles` | 速度维度 0–100 百分位（无则各项 null） |
+| `probes[]` | 探针：`suite/case/label/group/weight/difficulty/ok/score/note/why/parts/ms/ttftMs/tokens...`；`load` 探针带 `load{concurrency,waves,waveSeries[],latency,errorCodes}`；`agent` 探针带 `toolTrace[]`；配置价格时带 `cost`/`costCurrency` |
+| `discipline[]` | 稳定性 JSON 纪律样本 |
+| `stability` / `security` / `truncation` / `fit` / `drift` | 稳定性（含 Wilson 区间）、安全得分、截断统计、任务适配、漂移 |
+
+## 选项与成本示例
+
+```json
+{
+  "options": {
+    "preset": "standard",
+    "suites": ["perf", "capability", "stability"],
+    "pricing": { "magpie::qwenwork/deepseek-flash": { "input": 2, "cacheRead": 0.5, "output": 8, "currency": "CNY" } },
+    "maxCost": 5
+  },
+  "cost": { "currency": "CNY", "mixedCurrency": false, "total": 1.234, "bySuite": { "perf": 0.5, "capability": 0.7 }, "byTarget": [] }
+}
+```
+
+- 价格单位：每 1,000,000 tokens 的货币金额；匹配顺序 `provider::model` → `provider::*` → `*::*` → `*`；未配置价格的目标 `cost=null`（不按 0 计）。
+- `summary.rank` 只含 `status === 'done'` 且 `axes.overall` 有限的目标；`partial` 只展示已得轴。
+- 报告快照：`test/fixtures/golden-run.json` 对应的 `test/fixtures/snapshots/golden-run.{md,html,csv}`。

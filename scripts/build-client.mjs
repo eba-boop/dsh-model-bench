@@ -1,13 +1,15 @@
 #!/usr/bin/env node
 /**
- * 零依赖客户端构建脚本：
+ * 客户端构建脚本（P2）：
  * - 从 locale/zh.json、locale/en.json 的 ui 字段生成唯一词典源 client/src/05-dict.js；
  * - 按文件名顺序把所有模块拼接进 entry.template.js，输出仓库根目录 client.js；
+ * - 使用 esbuild（仅 devDependency）做语法降级与压缩，运行时仍零依赖；
  * - --check 只做一致性校验，不修改任何文件，不一致时以非零码退出。
  */
 import { existsSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { transformSync } from 'esbuild';
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const SRC_DIR = join(ROOT, 'client', 'src');
@@ -67,6 +69,12 @@ function assemble(dictSource) {
   return output.endsWith('\n') ? output : `${output}\n`;
 }
 
+/** esbuild 构建：目标 ES2020，压缩标识符/空白，保留字符串字面量（词典与界面文案需要原样存在）。 */
+function buildOutput(dictSource) {
+  const source = assemble(dictSource);
+  return transformSync(source, { loader: 'js', target: 'es2020', minify: true, legalComments: 'none', charset: 'utf8' }).code;
+}
+
 const check = process.argv.includes('--check');
 const dictSource = generateDictSource();
 
@@ -76,16 +84,17 @@ if (check) {
     console.error('client/src/05-dict.js 与 locale/*.json 不一致，请运行: npm run build:client');
     process.exit(1);
   }
-  const expected = assemble(dictSource);
+  const expectedBuilt = buildOutput(dictSource);
   const actual = existsSync(OUTPUT_FILE) ? readFileSync(OUTPUT_FILE, 'utf8').replace(/\r\n/g, '\n') : '';
-  if (actual !== expected) {
+  if (actual !== expectedBuilt) {
     console.error('client.js 与 client/src 不一致，请运行: npm run build:client');
     process.exit(1);
   }
   console.log('client build is up to date');
 } else {
   writeFileSync(DICT_FILE, dictSource, 'utf8');
-  writeFileSync(OUTPUT_FILE, assemble(dictSource), 'utf8');
+  const built = buildOutput(dictSource);
+  writeFileSync(OUTPUT_FILE, built, 'utf8');
   const count = readdirSync(SRC_DIR).filter((name) => name.endsWith('.js') && name !== TEMPLATE_NAME).length;
-  console.log(`built client.js from ${count} modules`);
+  console.log(`built client.js from ${count} modules with esbuild (${Buffer.byteLength(built)} bytes)`);
 }

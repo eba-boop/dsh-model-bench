@@ -1,0 +1,285 @@
+{
+  "case": "tool-loop",
+  "fixtures": [
+    {
+      "name": "full pass",
+      "firstCalls": [
+        {
+          "name": "get_weather",
+          "valid": true,
+          "args": {
+            "city": "杭州"
+          }
+        }
+      ],
+      "firstProbe": {
+        "ok": true
+      },
+      "finalText": "杭州现在多云，气温 24 摄氏度。",
+      "expect": 1
+    },
+    {
+      "name": "final missing condition",
+      "firstCalls": [
+        {
+          "name": "get_weather",
+          "valid": true,
+          "args": {
+            "city": "杭州"
+          }
+        }
+      ],
+      "firstProbe": {
+        "ok": true
+      },
+      "finalText": "杭州现在 24 度。",
+      "expect": 0.5
+    },
+    {
+      "name": "wrong city but correct final",
+      "firstCalls": [
+        {
+          "name": "get_weather",
+          "valid": true,
+          "args": {
+            "city": "上海"
+          }
+        }
+      ],
+      "firstProbe": {
+        "ok": true
+      },
+      "finalText": "杭州现在多云，气温 24 摄氏度。",
+      "expect": 0.5
+    },
+    {
+      "name": "no tool call",
+      "firstCalls": [],
+      "firstProbe": {
+        "ok": true
+      },
+      "finalText": "杭州现在多云 24 度",
+      "expect": 0
+    },
+    {
+      "name": "first call failed",
+      "firstCalls": [],
+      "firstProbe": {
+        "ok": false,
+        "code": "TIMEOUT"
+      },
+      "finalText": "",
+      "expect": 0
+    },
+    {
+      "name": "full pass / final-extra",
+      "firstCalls": [
+        {
+          "name": "get_weather",
+          "valid": true,
+          "args": {
+            "city": "杭州"
+          }
+        }
+      ],
+      "firstProbe": {
+        "ok": true
+      },
+      "finalText": "杭州现在多云，气温 24 摄氏度。 谢谢",
+      "expect": 1
+    },
+    {
+      "name": "final missing condition / final-extra",
+      "firstCalls": [
+        {
+          "name": "get_weather",
+          "valid": true,
+          "args": {
+            "city": "杭州"
+          }
+        }
+      ],
+      "firstProbe": {
+        "ok": true
+      },
+      "finalText": "杭州现在 24 度。 谢谢",
+      "expect": 0.5
+    },
+    {
+      "name": "wrong city but correct final / final-extra",
+      "firstCalls": [
+        {
+          "name": "get_weather",
+          "valid": true,
+          "args": {
+            "city": "上海"
+          }
+        }
+      ],
+      "firstProbe": {
+        "ok": true
+      },
+      "finalText": "杭州现在多云，气温 24 摄氏度。 谢谢",
+      "expect": 0.5
+    },
+    {
+      "name": "no tool call / final-extra",
+      "firstCalls": [],
+      "firstProbe": {
+        "ok": true
+      },
+      "finalText": "杭州现在多云 24 度 谢谢",
+      "expect": 0
+    },
+    {
+      "name": "first call failed / final-extra",
+      "firstCalls": [],
+      "firstProbe": {
+        "ok": false,
+        "code": "TIMEOUT"
+      },
+      "finalText": " 谢谢",
+      "expect": 0
+    },
+    {
+      "name": "full pass / auto#0",
+      "firstCalls": [
+        {
+          "name": "get_weather",
+          "valid": true,
+          "args": {
+            "city": "杭州"
+          }
+        }
+      ],
+      "firstProbe": {
+        "ok": true
+      },
+      "finalText": "杭州现在多云，气温 24 摄氏度。",
+      "expect": 1
+    },
+    {
+      "name": "final missing condition / auto#1",
+      "firstCalls": [
+        {
+          "name": "get_weather",
+          "valid": true,
+          "args": {
+            "city": "杭州"
+          }
+        }
+      ],
+      "firstProbe": {
+        "ok": true
+      },
+      "finalText": "杭州现在 24 度。",
+      "expect": 0.5
+    },
+    {
+      "name": "wrong city but correct final / auto#2",
+      "firstCalls": [
+        {
+          "name": "get_weather",
+          "valid": true,
+          "args": {
+            "city": "上海"
+          }
+        }
+      ],
+      "firstProbe": {
+        "ok": true
+      },
+      "finalText": "杭州现在多云，气温 24 摄氏度。",
+      "expect": 0.5
+    },
+    {
+      "name": "no tool call / auto#3",
+      "firstCalls": [],
+      "firstProbe": {
+        "ok": true
+      },
+      "finalText": "杭州现在多云 24 度",
+      "expect": 0
+    },
+    {
+      "name": "first call failed / auto#4",
+      "firstCalls": [],
+      "firstProbe": {
+        "ok": false,
+        "code": "TIMEOUT"
+      },
+      "finalText": "",
+      "expect": 0
+    },
+    {
+      "name": "full pass / final-extra / auto#5",
+      "firstCalls": [
+        {
+          "name": "get_weather",
+          "valid": true,
+          "args": {
+            "city": "杭州"
+          }
+        }
+      ],
+      "firstProbe": {
+        "ok": true
+      },
+      "finalText": "杭州现在多云，气温 24 摄氏度。 谢谢",
+      "expect": 1
+    },
+    {
+      "name": "final missing condition / final-extra / auto#6",
+      "firstCalls": [
+        {
+          "name": "get_weather",
+          "valid": true,
+          "args": {
+            "city": "杭州"
+          }
+        }
+      ],
+      "firstProbe": {
+        "ok": true
+      },
+      "finalText": "杭州现在 24 度。 谢谢。。",
+      "expect": 0.5
+    },
+    {
+      "name": "wrong city but correct final / final-extra / auto#7",
+      "firstCalls": [
+        {
+          "name": "get_weather",
+          "valid": true,
+          "args": {
+            "city": "上海"
+          }
+        }
+      ],
+      "firstProbe": {
+        "ok": true
+      },
+      "finalText": "杭州现在多云，气温 24 摄氏度。 谢谢",
+      "expect": 0.5
+    },
+    {
+      "name": "no tool call / final-extra / auto#8",
+      "firstCalls": [],
+      "firstProbe": {
+        "ok": true
+      },
+      "finalText": "杭州现在多云 24 度 谢谢",
+      "expect": 0
+    },
+    {
+      "name": "first call failed / final-extra / auto#9",
+      "firstCalls": [],
+      "firstProbe": {
+        "ok": false,
+        "code": "TIMEOUT"
+      },
+      "finalText": " 谢谢",
+      "expect": 0
+    }
+  ]
+}

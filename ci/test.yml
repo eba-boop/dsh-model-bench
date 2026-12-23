@@ -1,10 +1,6 @@
 # Offline CI template (source of truth: ci/test.yml -> installed to .github/workflows/test.yml by ci/install-workflow.ps1).
-# Syntax check, then run every test suite under test/ (fake LLM, no network, no secrets).
-# It never calls a real model: test/fake-llm.mjs stands in for ctx.llm and tests write only to
-# a temporary DSH_MODEL_BENCH_ROOT.
-#
-# Note: the shell glob in `node test/*.mjs` would expand to `node <first> <second> ...`, and Node
-# runs only the first file. So the step loops explicitly over the runnable suites instead.
+# P1 gate: syntax check + generated client check + ESLint + tsc --checkJs + node --test (fake LLM, no network, no secrets).
+# It never calls a real model: test/fake-llm.mjs stands in for ctx.llm and tests write only to a temporary DSH_MODEL_BENCH_ROOT.
 name: test
 
 on:
@@ -19,33 +15,22 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.28.5
 
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: pnpm
 
-      # The plugin itself has zero runtime dependencies and needs no install step.
-      - name: Syntax check
-        run: |
-          for f in index.js client.js lib/*.js lib/suites/*.js scripts/*.mjs test/*.mjs; do
-            node --check "$f" || exit 1
-          done
+      # 插件运行时零依赖；devDependencies 仅用于 ESLint 与 tsc 门禁，不随插件发布。
+      - name: Install dev dependencies
+        run: pnpm install --frozen-lockfile
 
-      - name: Check generated client
-        run: node scripts/build-client.mjs --check
-
-      - name: Validate manifests and locale files
-        run: |
-          node -e "for (const f of ['package.json','locale/zh.json','locale/en.json']) JSON.parse(require('fs').readFileSync(f,'utf8')); console.log('json ok')"
-
-      - name: Offline tests
-        run: |
-          # test/fake-llm.mjs is a helper module, not a suite.
-          for f in test/smoke.mjs test/regressions.mjs test/insights.test.mjs test/report.test.mjs test/fit.test.mjs test/round8.test.mjs test/round9.test.mjs test/case-banks.test.mjs test/analysis.test.mjs test/p0.test.mjs; do
-            echo "::group::$f"
-            node "$f" || exit 1
-            echo "::endgroup::"
-          done
+      - name: Verify (syntax + client check + lint + typecheck + node --test)
+        run: pnpm run verify

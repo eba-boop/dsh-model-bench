@@ -188,8 +188,10 @@ __clientDef('page', () => {
       let alive = true;
       const timer = setTimeout(() => {
         const rows = catalog?.rows ?? [];
-        const metas = rows.filter((row) => selected.has(`${row.provider}::${row.model}`)).map((row) => ({ efforts: row.declared?.efforts ?? [], modalities: row.declared?.modalities ?? null }));
-        api('/plan', { body: { options: { ...options, suites }, targets: Math.max(1, selected.size), ...(metas.length ? { metas } : {}) } })
+        const selectedRows = rows.filter((row) => selected.has(`${row.provider}::${row.model}`));
+        const metas = selectedRows.map((row) => ({ efforts: row.declared?.efforts ?? [], modalities: row.declared?.modalities ?? null }));
+        const routes = selectedRows.map((row) => ({ provider: row.provider, model: row.model }));
+        api('/plan', { body: { options: { ...options, suites }, targets: Math.max(1, selected.size), ...(metas.length ? { metas } : {}), ...(routes.length ? { routes } : {}) } })
           .then((value) => { if (alive) setPlanned(value); })
           .catch(() => { if (alive) setPlanned(null); });
       }, 150);
@@ -265,7 +267,8 @@ __clientDef('page', () => {
           h(TargetTable, { t, run, selectedKey, onSelect: setSelectedKey, sortBy, setSortBy }),
           h(ContextNote, { t }, t('scopeNote', { min: run.summary?.speedPool?.minSamples ?? MIN_SPEED_POOL_FALLBACK })),
           run.summary?.speedPool ? h('p', { className: 'dmb-hint', style: { marginTop: 4 } }, t('speedPoolNote', { runs: run.summary.speedPool.runs ?? 0, tps: run.summary.speedPool.tpsSamples ?? 0, ttft: run.summary.speedPool.ttftSamples ?? 0, min: run.summary.speedPool.minSamples ?? MIN_SPEED_POOL_FALLBACK })) : null,
-          run.summary?.speedPool?.mode === 'pairwise' || run.summary?.speedPool?.mode === 'mixed' ? h('p', { className: 'dmb-hint', style: { marginTop: 4 } }, t('speedPoolPairwise', { pairwise: run.summary.speedPool.pairwiseTargets ?? 0 })) : null,
+          run.summary?.speedPool?.batchTargets ? h('p', { className: 'dmb-hint', style: { marginTop: 4 } }, t('speedPoolBatch', { batch: run.summary.speedPool.batchTargets })) : null,
+          run.summary?.speedPool?.pairwiseTargets ? h('p', { className: 'dmb-hint', style: { marginTop: 4 } }, t('speedPoolPairwise', { pairwise: run.summary.speedPool.pairwiseTargets })) : null,
           run.saturation && ((run.saturation.saturated ?? []).length || (run.saturation.autoVariance ?? []).length) ? h('p', { className: 'dmb-hint', style: { marginTop: 4 } }, t('saturationSummary', { runs: run.saturation.runsUsed ?? 0, samples: run.saturation.samples ?? 0, saturated: (run.saturation.saturated ?? []).length, auto: (run.saturation.autoVariance ?? []).length, freed: run.saturation.freed ?? 0 })) : null,
           run.summary?.speedPool?.byEffort ? h('p', { className: 'dmb-hint', style: { marginTop: 4 } }, t('speedPoolMixed', { detail: Object.entries(run.summary.speedPool.byEffort).map(([k, v]) => `${k}: ${v.tpsSamples}/${v.ttftSamples}`).join(' · ') })) : null,
           h('div', { className: 'dmb-actions' },
@@ -281,11 +284,12 @@ __clientDef('page', () => {
     } else {
       body = h(React.Fragment, null,
         options ? h(Setup, { t, catalog, catalogError, selected, setSelected, options, setOption, suites, toggleSuite, busy: starting || running, starting, start, refreshCatalog: loadCatalog, loadingCatalog }) : null,
-        options ? h(Options, { t, options, setOption, suites, toggleSuite, busy: starting || running, defaultsDirty, saveDefaults, savingDefaults, saveMessage, settingsPath: settings?.paths?.root }) : null,
+        options ? h(Options, { t, options, setOption, suites, setSuites, toggleSuite, busy: starting || running, defaultsDirty, saveDefaults, savingDefaults, saveMessage, settingsPath: settings?.paths?.root }) : null,
         h('div', { className: 'dmb-card dmb-section' },
           h('div', { className: 'dmb-actions', style: { marginTop: 0 } },
             h('button', { type: 'button', className: 'dmb-primary', disabled: !selected.size || starting || !options || running, onClick: start }, starting ? t('starting') : t('start')),
             options && planned ? h('span', { className: 'dmb-muted', style: { fontSize: 12 } }, t('budgetEstimate', { calls: planned.requests, targets: selected.size, total: planned.totalRequests, tokensIn: planned.totalInputTokens ?? 0, tokensOut: planned.totalOutputCapTokens ?? 0 })) : null,
+            options && planned?.estimatedCost?.total != null ? h('span', { className: 'dmb-muted', style: { fontSize: 12 } }, t('costEstimate', { cost: planned.estimatedCost.total, currency: planned.estimatedCost.currency ?? '' })) : null,
             run && running ? h('button', { type: 'button', onClick: () => setView('results') }, t('viewResults')) : null),
           startError ? h('div', { className: 'dmb-notice dmb-err', role: 'alert' }, startError) : null,
           loadingRun ? h('div', { className: 'dmb-notice' }, t('loadRun')) : null,

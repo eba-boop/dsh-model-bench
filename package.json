@@ -1,7 +1,7 @@
 {
-  "name": "@local/dsh-model-bench",
-  "version": "0.1.0",
-  "private": true,
+  "name": "dsh-model-bench",
+  "version": "0.2.0",
+  "private": false,
   "type": "module",
   "description": "测试当前接入渠道的模型能力与性能：TTFT、吞吐、缓存、结构化输出、代码执行、长上下文与稳定性。",
   "keywords": [
@@ -15,7 +15,7 @@
   "icon": "icon.svg",
   "engines": {
     "node": ">=22.12.0",
-    "dsh": "^0.3.0-rc.4"
+    "dsh": ">=0.3.0-rc.4 <0.4.0"
   },
   "exports": {
     ".": "./index.js",
@@ -50,6 +50,15 @@
   },
   "scripts": {
     "build:client": "node scripts/build-client.mjs",
-    "test": "node scripts/build-client.mjs --check && node test/smoke.mjs && node test/regressions.mjs && node test/insights.test.mjs && node test/report.test.mjs && node test/fit.test.mjs && node test/round8.test.mjs && node test/round9.test.mjs && node test/case-banks.test.mjs && node test/analysis.test.mjs && node test/p0.test.mjs"
+    "test": "node scripts/run-tests.mjs",
+    "lint": "eslint index.js lib scripts test client/src",
+    "typecheck": "tsc -p tsconfig.json",
+    "verify": "node scripts/verify.mjs",
+    "calibrate": "node scripts/calibrate-grades.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "eslint": "^10.17.0",
+    "typescript": "^7.1.2"
   }
 }
