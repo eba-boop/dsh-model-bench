@@ -155,7 +155,7 @@ test('/plan HTTP handler returns estimatedCost for selected routes with pricing'
   };
   apply(ctx, {});
   assert.equal(typeof handler, 'function');
-  const payload = { options: { suites: ['perf'], repeats: 1, burst: 1, pricing: { 'alpha::alpha/fast': { input: 2, output: 8, currency: 'CNY' } } }, targets: 1, metas: [{ efforts: [] }], routes: [{ provider: 'alpha', model: 'alpha/fast' }] };
+  const payload = { options: { suites: ['perf'], repeats: 1, burst: 1, warmup: 0, pricing: { 'alpha::alpha/fast': { input: 2, output: 8, currency: 'CNY' } } }, targets: 1, metas: [{ efforts: [] }], routes: [{ provider: 'alpha', model: 'alpha/fast' }] };
   const req = { method: 'POST', url: '/plugins/model-bench/api/plan', headers: { 'content-type': 'application/json' }, async *[Symbol.asyncIterator]() { yield Buffer.from(JSON.stringify(payload)); } };
   let status = 0; let body = '';
   const res = { writeHead(code) { status = code; }, end(text) { body = text ?? ''; }, get destroyed() { return false; } };

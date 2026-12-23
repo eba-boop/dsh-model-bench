@@ -205,7 +205,9 @@ __clientDef('page', () => {
     const header = h('div', { className: 'dmb-head' },
       h('div', null,
         h('h2', { className: 'dmb-title' }, h(BenchGlyph, { size: 20 }), t('title')),
-        h('p', { className: 'dmb-sub' }, t('subtitle'))),
+        h('p', { className: 'dmb-sub' }, view === 'results' && run
+          ? `${run.id} · ${run.suiteVersion ?? 'legacy suite'} · ${run.scoreProfile ?? 'legacy'} · ${run.finishedAt ?? run.createdAt ?? ''}`
+          : t('subtitle'))),
       h('div', { className: 'dmb-bar' },
         view === 'results' ? h('button', { type: 'button', onClick: () => { stopPolling(); setView('setup'); setStartError(null); } }, `← ${t('backToSetup')}`) : null));
 
@@ -273,6 +275,7 @@ __clientDef('page', () => {
           run.summary?.speedPool?.pairwiseTargets ? h('p', { className: 'dmb-hint', style: { marginTop: 4 } }, t('speedPoolPairwise', { pairwise: run.summary.speedPool.pairwiseTargets })) : null,
           run.saturation && ((run.saturation.saturated ?? []).length || (run.saturation.autoVariance ?? []).length) ? h('p', { className: 'dmb-hint', style: { marginTop: 4 } }, t('saturationSummary', { runs: run.saturation.runsUsed ?? 0, samples: run.saturation.samples ?? 0, saturated: (run.saturation.saturated ?? []).length, auto: (run.saturation.autoVariance ?? []).length, freed: run.saturation.freed ?? 0 })) : null,
           run.summary?.speedPool?.byEffort ? h('p', { className: 'dmb-hint', style: { marginTop: 4 } }, t('speedPoolMixed', { detail: Object.entries(run.summary.speedPool.byEffort).map(([k, v]) => `${k}: ${v.tpsSamples}/${v.ttftSamples}`).join(' · ') })) : null,
+          run.summary?.bt?.ranking?.length ? h('p', { className: 'dmb-hint', style: { marginTop: 4 } }, `${t('btRanking')}：${run.summary.bt.ranking.map((r) => `${r.label} #${r.rank}（${r.rankRange?.[0]}–${r.rankRange?.[1]}）Elo ${r.elo}`).join(' · ')}`) : null,
           h('div', { className: 'dmb-actions' },
             h('button', { type: 'button', className: 'dmb-primary', onClick: () => { stopPolling(); setView('setup'); setStartError(null); } }, `← ${t('backToSetup')}`),
             // 失败探针单独重跑：沿用本轮目标与参数，服务端按 retryOf 只跑上一轮失败/未满分的探针。

@@ -9,7 +9,7 @@
     {
       "name": "var-i closure bug",
       "text": "```js\nfunction makeCounters(n){var fns=[];for(var i=1;i<=n;i++){fns.push(function(){return i*10})}return fns}\n```",
-      "max": 0.99
+      "expect": 0.142857
     },
     {
       "name": "no code",

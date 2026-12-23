@@ -5,13 +5,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { runCode, runCodeSync, unsafe, stripComments, SANDBOX_RESOURCE_LIMITS } from '../lib/sandbox.js';
 
-test('guard rejects dangerous snippets before spawning a worker', async () => {
+test('scoring path has no lexical guard; dangerous APIs fail inside the isolated process/vm', async () => {
   for (const snippet of ['require("fs")', 'process.exit(1)', 'fetch("http://x")', 'eval("1")', 'Function("return 1")()', 'child_process']) {
-    const r = await runCode(`function f(){ ${snippet} }`, ["__check('t', 1, 1)"]);
-    assert.equal(r.ran, false, snippet);
-    assert.equal(r.skipped, 'rejected-by-guard', snippet);
+    const r = await runCode(`function f(){ ${snippet} }`, ["__check('t', f(), 1)"]);
+    assert.equal(r.ran, true, snippet);
+    assert.equal(r.skipped, undefined, snippet);
+    assert.equal(r.passed, 0, snippet);
   }
-  assert.equal(unsafe(stripComments('// process every item\nfunction f(){return 1}')), false);
 });
 
 test('normal code passes in worker and cannot see host process/require/globalThis', async () => {
@@ -52,7 +52,7 @@ test('infinite microtask loop is bounded inside worker', async () => {
 });
 
 test('huge allocation is contained by worker resourceLimits / timeout', async () => {
-  assert.equal(SANDBOX_RESOURCE_LIMITS.maxOldGenerationSizeMb, 64);
+  assert.equal(SANDBOX_RESOURCE_LIMITS.maxOldGenerationSizeMb, 128);
   const started = Date.now();
   const r = await runCode('const a=[]; while(true){ a.push(new Array(1e6).fill(0)); }', ["__check('t', 1, 1)"], { timeoutMs: 400, wallTimeoutMs: 1500 });
   const elapsed = Date.now() - started;

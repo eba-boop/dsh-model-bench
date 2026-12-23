@@ -9,7 +9,7 @@
     {
       "name": "identity",
       "text": "```js\nfunction reverseWords(s){return s}\n```",
-      "max": 0.99
+      "expect": 0
     },
     {
       "name": "no code",

@@ -9,7 +9,7 @@
     {
       "name": "empty array",
       "text": "```js\nfunction top2(chars){return []}\n```",
-      "max": 0.99
+      "expect": 0.166667
     },
     {
       "name": "no code",

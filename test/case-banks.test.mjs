@@ -79,18 +79,18 @@ check('P2 default plan counts with repeats=3 (capability 32 after dedupe) and pr
   const options = resolveOptions({ suites: ['perf', 'capability', 'stability'], stabilityRepeats: 4, burst: 4 });
   const withMeta = { efforts: ['low', 'high'], modalities: ['text', 'image'] };
   const plan = buildPlan(options, withMeta);
-  // 默认 repeats 3：perf 16/19；capability 32/36（compliance-benign 迁移至 security）；stability 8/8。
-  assert.equal(plan.length, 56);
-  assert.equal(plan.reduce((sum, item) => sum + item.calls, 0), 63);
+  // 默认 repeats 3：perf 21/24（含 warmup 1 次/档）；capability 32/36；stability 8/8。
+  assert.equal(plan.length, 61);
+  assert.equal(plan.reduce((sum, item) => sum + item.calls, 0), 68);
   const plain = buildPlan(resolveOptions({ suites: ['perf', 'capability', 'stability'], stabilityRepeats: 4, burst: 4 }), { efforts: [], modalities: ['text', 'image'] });
-  assert.equal(plain.length, 55);
-  assert.equal(plain.reduce((sum, item) => sum + item.calls, 0), 62);
+  assert.equal(plain.length, 60);
+  assert.equal(plain.reduce((sum, item) => sum + item.calls, 0), 67);
   const text = buildPlan(options, { efforts: ['low', 'high'], modalities: ['text'] });
-  assert.equal(text.reduce((sum, item) => sum + item.calls, 0), 62);
+  assert.equal(text.reduce((sum, item) => sum + item.calls, 0), 67);
   // 显式 repeats=2：perf 11/14 + capability 32/36 + stability 8/8 = 51 探针 / 58 请求
   const legacy = buildPlan(resolveOptions({ suites: ['perf', 'capability', 'stability'], repeats: 2, stabilityRepeats: 4, burst: 4 }), withMeta);
-  assert.equal(legacy.length, 51);
-  assert.equal(legacy.reduce((sum, item) => sum + item.calls, 0), 58);
+  assert.equal(legacy.length, 56);
+  assert.equal(legacy.reduce((sum, item) => sum + item.calls, 0), 63);
   assert.equal(CAPABILITY_PROFILE, '2026-12-cap-v6');
 });
 

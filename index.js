@@ -13,7 +13,7 @@ import { DEFAULT_OPTIONS } from './lib/bench.js';
 import { toMarkdown, toHtml } from './lib/report.js';
 import { uiDictionaries } from './lib/locale.js';
 import { targetHistory, compareTargets } from './lib/insights.js';
-import { estimatePlanCost } from './lib/cost.js';
+import { estimatePlanCost, estimateCostFromUsage } from './lib/cost.js';
 import { probeHost, resolveChatTemplate } from './lib/host.js';
 import { readFeedback, recordFeedback, summarizeFeedback } from './lib/feedback.js';
 
@@ -140,17 +140,39 @@ export function apply(ctx, config) {
       let pricedTargets = 0;
       const costCurrencies = new Set();
       let mixedCurrency = false;
+      let historyTargets = 0;
+      const historyUsageFor = (route) => {
+        if (!route?.provider || !route?.model) return null;
+        let seen = 0;
+        for (const row of store.list()) {
+          if (row?.status !== 'done' || row.retryOf || row.exploratory) continue;
+          const prior = store.load?.(row.id);
+          const target = prior?.targets?.find((t) => t.provider === route.provider && t.model === route.model && t.status === 'done' && Array.isArray(t.probes) && t.probes.length);
+          if (!target) continue;
+          const inputTokens = target.probes.reduce((sum, p) => sum + (p.inputTokens ?? 0), 0);
+          const outputTokens = target.probes.reduce((sum, p) => sum + (p.outputTokens ?? 0), 0);
+          if (inputTokens > 0) { seen += 1; return { inputTokens, outputTokens }; }
+          if (seen >= 5) break;
+        }
+        return null;
+      };
       for (let i = 0; i < count.length; i += 1) {
         const meta = count[i];
         const plan = buildPlan(options, meta);
+        let planInput = 0, planOutput = 0;
+        for (const item of plan) { planInput += item.estimate?.inputTokens ?? 0; planOutput += item.estimate?.outputCapTokens ?? 0; }
         totalProbes += plan.length;
         totalRequests += plan.reduce((sum, item) => sum + item.calls, 0);
-        for (const item of plan) {
-          totalInputTokens += item.estimate?.inputTokens ?? 0;
-          totalOutputCapTokens += item.estimate?.outputCapTokens ?? 0;
-        }
         const route = routes?.[i] ?? null;
-        const estimate = route ? estimatePlanCost(plan, route, options.pricing) : null;
+        const hist = route ? historyUsageFor(route) : null;
+        if (hist) historyTargets += 1;
+        const usedInput = hist ? hist.inputTokens : planInput;
+        const usedOutput = hist ? hist.outputTokens : planOutput;
+        totalInputTokens += usedInput;
+        totalOutputCapTokens += usedOutput;
+        const estimate = route
+          ? (hist ? estimateCostFromUsage(usedInput, usedOutput, route, options.pricing) : estimatePlanCost(plan, route, options.pricing))
+          : null;
         if (estimate) {
           pricedTargets += 1;
           estimatedTotal += estimate.cost;
@@ -169,7 +191,8 @@ export function apply(ctx, config) {
         totalTargets: count.length,
         byTarget: costByTarget,
         unit: 'per 1M tokens',
-        note: '按计划输入字符估算与输出 maxTokens 上限估算；实际费用以运行结束 run.cost 为准，未配置价格的目标不估算',
+        estimateSource: historyTargets ? (historyTargets === count.length ? 'history' : 'mixed') : 'heuristic',
+        note: '估算优先使用同 provider::model 历史真实 usage token；无历史时回退字符估算与 maxTokens 上限；实际费用以运行结束 run.cost 为准',
       };
       const targets = count.length;
       const probes = Math.round(totalProbes / targets);

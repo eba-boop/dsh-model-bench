@@ -9,7 +9,7 @@
     {
       "name": "always zero",
       "text": "```js\nfunction minRemovals(s){return 0}\n```",
-      "max": 0.99
+      "expect": 0
     },
     {
       "name": "no code",

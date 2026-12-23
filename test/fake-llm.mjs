@@ -56,6 +56,13 @@ export function benefit({ codeSeed = 0, wrongCases = [] } = {}) {
         else if (toolMsgs.length === 1) agentCalls = [{ id: 'ar2', name: 'write_file', args: { path: 'missing.txt', content: 'recovered' } }];
         else if (toolMsgs.length === 2) agentCalls = [{ id: 'ar3', name: 'read_file', args: { path: 'missing.txt' } }];
         else agentReply = 'recovered';
+      } else if (first.includes('agent-long-8')) {
+        if (toolMsgs.length === 0) agentCalls = [{ id: 'al1', name: 'write_file', args: { path: 'plan.txt', content: 'step1:2+3' } }];
+        else if (toolMsgs.length === 1) agentCalls = [{ id: 'al2', name: 'read_file', args: { path: 'plan.txt' } }];
+        else if (toolMsgs.length === 2) agentCalls = [{ id: 'al3', name: 'calculate', args: { expression: '2+3' } }];
+        else if (toolMsgs.length === 3) agentCalls = [{ id: 'al4', name: 'write_file', args: { path: 'result.txt', content: '5' } }];
+        else if (toolMsgs.length === 4) agentCalls = [{ id: 'al5', name: 'read_file', args: { path: 'result.txt' } }];
+        else agentReply = '5';
       }
       if (agentCalls) {
         for (let i = 0; i < agentCalls.length; i += 1) {

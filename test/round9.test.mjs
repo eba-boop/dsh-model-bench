@@ -74,8 +74,8 @@ check('plan token estimate is derived from plan items and respects skipped visio
   const options = resolveOptions({ suites: ['perf', 'capability', 'stability'], repeats: 2, stabilityRepeats: 4, burst: 4 });
   const meta = { efforts: ['low', 'high'], modalities: ['text', 'image'] };
   const plan = buildPlan(options, meta);
-  assert.equal(plan.length, 51);
-  assert.equal(plan.reduce((sum, item) => sum + item.calls, 0), 58);
+  assert.equal(plan.length, 56);
+  assert.equal(plan.reduce((sum, item) => sum + item.calls, 0), 63);
   assert.ok(plan.every((item) => item.estimate && Number.isFinite(item.estimate.inputTokens) && Number.isFinite(item.estimate.outputCapTokens)));
   const totals = plannedTokenEstimate(options, meta);
   const input = plan.reduce((sum, item) => sum + item.estimate.inputTokens, 0);

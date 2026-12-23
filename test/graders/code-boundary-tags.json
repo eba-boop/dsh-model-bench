@@ -9,7 +9,7 @@
     {
       "name": "sloppy implementation",
       "text": "```js\nfunction normalizeTags(input){return (input||[]).map(function(x){return String(x).toLowerCase()})}\n```",
-      "max": 0.99
+      "expect": 0
     },
     {
       "name": "no code",

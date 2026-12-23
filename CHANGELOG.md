@@ -2,6 +2,18 @@
 
 针对评审意见做的修复与收紧，原有前后端功能保持不变。当前口径版本（2026-12-23 P2 收尾）：`perfProfile = 2026-12-v3`（v3 起 prefill 新增中文 ZH 档、prefill 与暗号文档同源；v2 历史自动排除出速度池）、`capabilityProfile = 2026-12-cap-v6`、`scoreProfile = 2026-12-score-v3`。
 
+## 第二十轮：slip/skip 防作弊、进程沙箱、判分去脆（2026-12-23）
+
+- **skip 不能免考**：新增 `EXEMPT_SKIP_REASONS` 白名单（`no-vision-modality` / `attachment-unavailable` / `adapter-no-stop` / `budget-exhausted`）；非白名单 skip、无 score、`rejected-by-guard`、`too-long` 全部按 0 分计入分母并写 `failure`，不再标 skipped。`capabilityScore(probes, { mandatoryWeight })` 计算 `scoredWeight / mandatoryWeight`（覆盖率），**< 0.9 时整轮 status='invalid'、不出分、不出等级、不参与排名**；`run.js` 从计划项计算必考权重，`analyze.js` 的 baseScore/desaturated 在 invalid 时置 null；`toSummary` 记录 coverage/invalid；新增 locale `status_invalid`。
+- **沙箱移出宿主进程**：`runCode` 改为 `child_process.spawn` 独立子进程（`lib/sandbox-child.js`），`--max-old-space-size=96`、墙钟 1s 超时 SIGKILL、Electron 下 `ELECTRON_RUN_AS_NODE`、Node 权限模型（`--permission --allow-fs-read=<插件目录>`）；Linux 检测到 `bwrap` 时使用 `--unshare-all/--ro-bind / / --tmpfs /tmp`。vm 保留在子进程内作第二道防线（null 原型、禁字符串/WASM 编译、microtaskMode、400ms 同步超时）。**评分路径移除词法守卫**（regex 字面量 `/[//]/` 绕过不再影响判定）；`unsafe/stripComments` 仅保留为诊断导出。
+- **判分去脆化**：`__check` 使用归一化比较（对象键排序、忽略 undefined 字段、数值容差 1e-9、-0==0、Date/Map/Set 显式转换）；`extractCode` 取最后一个 js/ts 围栏，无语言标注时拼接全部围栏；`logic-trap`/`math-word` 只用最后答案行/答案段抽取数字，`summary-fidelity` 增加原文对照（拒绝直接复述英文原句、要求中文概括、≤120 字符）。
+- **grader 版本与 hash**：`GRADER_VERSION='2026-12-grader-v4'`，每个能力/安全前判分器附稳定 `graderHash`（24 位，基于 id/权重/判分函数源码，不随 seed 变），写入探针、`caseStats`、`target.capability.graders`、`run.graderVersion/graderHashes` 与 `toSummary`（排行榜摘要）。
+- **测试**：新增 `test/p4.test.mjs`（skip 白名单/覆盖率 invalid/绕过片段/归一化比较/extractCode/结构化判分/grader hash）；更新既有 regression、p2、sandbox 测试；`test/graders/*.json` 按新判分器刷新期望值。
+
+**验证（2026-12-23）**：`node scripts/verify.mjs` 通过（75 个源码文件语法检查、build-client --check、ESLint、tsc、`node --test` **105 项全过**）；未调用真实模型。
+
+**已知边界**：Windows AppContainer/Job Object、macOS sandbox-exec 与 cgroup 1 CPU/128MB 限额尚未实现（纯 JS 零依赖层只能做到独立子进程 + 权限模型/堆上限/超时；Linux 有 bwrap 时做 OS 隔离），生产级敌对代码请配合容器/cgroup/低权限账户。
+
 ## 第十九轮：文档第 2 章增强（2026-12-23）
 
 - **chat 题改写轮换**：`ambiguity-ask` 维护 3 套等价措辞，按 `codeSeed` 选取（同 run 一致、跨 run 轮换）；`CAPABILITY_PROFILE` 升到 `2026-12-cap-v6`。

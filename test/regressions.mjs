@@ -96,11 +96,12 @@ check('sandbox: normal code passes and globalThis is unusable to escape', async 
   const r = await runCode('function sumEven(nums){return nums.filter(n=>n%2===0).reduce((a,b)=>a+b,0)}', ["__check('t1', sumEven([1,2,3,4]), 6)", "__check('t2', sumEven([]), 0)"]);
   assert.equal(r.passed, 2);
 });
-check('sandbox: require/process/fetch rejected by guard', async () => {
+check('sandbox: scoring path has no lexical guard; dangerous APIs are unavailable inside isolated process/vm', async () => {
   for (const snippet of ['require("fs")', 'process.exit(1)', 'fetch("http://x")', 'eval("1")', 'Function("return 1")()', 'child_process']) {
-    const r = await runCode(`function f(){ ${snippet} }`, ["__check('t', 1, 1)"]);
-    assert.equal(r.ran, false, snippet);
-    assert.equal(r.skipped, 'rejected-by-guard');
+    const r = await runCode(`function f(){ ${snippet} }`, ["__check('t', f(), 1)"]);
+    assert.equal(r.ran, true, snippet);
+    assert.equal(r.skipped, undefined, snippet);
+    assert.equal(r.passed, 0, snippet);
   }
 });
 check('sandbox: infinite loop times out', async () => {
@@ -234,27 +235,27 @@ check('numbers parses thousand separators', () => {
     // 派生视图必须与计划数组逐项一致
     assert.equal(plannedProbes(o, withMeta), plan.length);
     assert.equal(plannedRequests(o, withMeta), plan.reduce((sum, item) => sum + item.calls, 0));
-    // perf: 4 档（S/M/L/ZH）× 3 次 + 3 decode + 1 burst 聚合 = 16 探针 / 4*3+3+4 = 19 请求
+    // perf: 4 档（S/M/L/ZH）× (3+1 warmup) 次 + (3+1 decode) + 1 burst 聚合 = 21 探针 / 16+4+4 = 24 请求
     // capability: 32 探针 / 36 请求（compliance-benign 迁移到 security；tool-loop 2 + tool-loop-revise 4 + 其余 30 单请求）
     // stability: 4 json + 3 收尾 + 1 档位校验 = 8 探针 / 8 请求
-    assert.equal(plan.filter((x) => x.suite === 'perf').length, 16);
-    assert.equal(plan.filter((x) => x.suite === 'perf').reduce((s, x) => s + x.calls, 0), 19);
+    assert.equal(plan.filter((x) => x.suite === 'perf').length, 21);
+    assert.equal(plan.filter((x) => x.suite === 'perf').reduce((s, x) => s + x.calls, 0), 24);
     assert.equal(plan.filter((x) => x.suite === 'capability').length, 32);
     assert.equal(plan.filter((x) => x.suite === 'capability').reduce((s, x) => s + x.calls, 0), 36);
     assert.equal(plan.filter((x) => x.suite === 'stability').length, 8);
     assert.equal(plan.filter((x) => x.suite === 'security').length, 0, 'security suite is off by default');
-    assert.equal(plannedProbes(o, withMeta), 16 + 32 + 8);
-    assert.equal(plannedRequests(o, withMeta), 19 + 36 + 8);
+    assert.equal(plannedProbes(o, withMeta), 21 + 32 + 8);
+    assert.equal(plannedRequests(o, withMeta), 24 + 36 + 8);
     // 没有声明任何档位的模型：不发档位校验探针（计划里没有它，而不是执行时才发现）
     const noEffort = buildPlan(o, { efforts: [] });
     assert.equal(noEffort.filter((x) => x.suite === 'stability').length, 7);
-    assert.equal(plannedProbes(o, { efforts: [] }), 16 + 32 + 7);
+    assert.equal(plannedProbes(o, { efforts: [] }), 21 + 32 + 7);
     // 按套件
-    assert.equal(plannedProbes(resolveOptions({ suites: ['perf'] })), 16);
-    assert.equal(plannedRequests(resolveOptions({ suites: ['perf'] })), 19);
-    // 显式 repeats=2 仍保持旧的 11 探针 / 14 请求口径
-    assert.equal(plannedProbes(resolveOptions({ suites: ['perf'], repeats: 2 })), 11);
-    assert.equal(plannedRequests(resolveOptions({ suites: ['perf'], repeats: 2 })), 14);
+    assert.equal(plannedProbes(resolveOptions({ suites: ['perf'] })), 21);
+    assert.equal(plannedRequests(resolveOptions({ suites: ['perf'] })), 24);
+    // 显式 repeats=2（warmup 默认 1）：16 探针 / 19 请求
+    assert.equal(plannedProbes(resolveOptions({ suites: ['perf'], repeats: 2 })), 16);
+    assert.equal(plannedRequests(resolveOptions({ suites: ['perf'], repeats: 2 })), 19);
     assert.equal(plannedProbes(resolveOptions({ suites: ['stability'], stabilityRepeats: 4 }), withMeta), 8);
     assert.equal(plannedRequests(resolveOptions({ suites: ['stability'], stabilityRepeats: 4 }), withMeta), 8);
     // 显式勾选 security：6 个安全/鲁棒性探针（含迁入的 sec-compliance-benign），各 1 请求
@@ -732,17 +733,17 @@ check('csv: text starting with = + - @ (or TAB/CR) gets a leading space; normal 
       await run(rt, [{ kind: 'code', label: 'code-x', calls: 1, probe: { case: 'code-x', group: '代码', weight: 1 }, params: {} }]);
       return emitted[0];
     };
-    const skippedProbe = await runCapJudge('```js\nrequire("fs")\n```');
+    const rejectedProbe = await runCapJudge('```js\nrequire("fs")\n```');
     const noCode = await runCapJudge('我不会写');
     const tooLong = await runCapJudge('```js\n' + 'a'.repeat(20001) + '\n```');
     const good = await runCapJudge('```js\nfunction f(a){return 99}\n```');
-    check('capability judge: guard/no-code/too-long are distinct; skipped probes carry score null + skipped', () => {
-      assert.equal(skippedProbe.skipped, 'rejected-by-guard');
-      assert.equal(skippedProbe.score, null);
+    check('capability judge: guard/too-long/no-code are failures (score 0), not skips', () => {
+      assert.equal(rejectedProbe.skipped, undefined);
+      assert.equal(rejectedProbe.score, 0);
       assert.equal(noCode.score, 0, 'no-code is a legitimate 0, not skipped');
       assert.equal(noCode.skipped, undefined);
-      assert.equal(tooLong.skipped, 'too-long');
-      assert.equal(tooLong.score, null);
+      assert.equal(tooLong.failure, 'too-long');
+      assert.equal(tooLong.score, 0);
       assert.equal(good.score, 0, 'wrong answer still scores 0');
     });
   }
@@ -878,4 +879,3 @@ check('csv: text starting with = + - @ (or TAB/CR) gets a leading space; normal 
     rmSync(root, { recursive: true, force: true });
   }
 }
-

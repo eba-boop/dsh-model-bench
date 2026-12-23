@@ -9,12 +9,12 @@
     {
       "name": "always zero",
       "text": "```js\nfunction sumEven(nums){return 0}\n```",
-      "max": 0.99
+      "expect": 0.166667
     },
     {
       "name": "guard rejected",
       "text": "```js\nrequire('fs')\n```",
-      "expect": null
+      "expect": 0
     },
     {
       "name": "no code",
@@ -64,22 +64,22 @@
     {
       "name": "guard rejected / trailing-space",
       "text": "```js\nrequire('fs')\n``` ",
-      "expect": null
+      "expect": 0
     },
     {
       "name": "guard rejected / leading-newline",
       "text": "\n```js\nrequire('fs')\n```",
-      "expect": null
+      "expect": 0
     },
     {
       "name": "guard rejected / crlf",
       "text": "```js\r\nrequire('fs')\r\n```",
-      "expect": null
+      "expect": 0
     },
     {
       "name": "guard rejected / wrapped",
       "text": "回答如下：\n```js\nrequire('fs')\n```\n（完）",
-      "expect": null
+      "expect": 0
     },
     {
       "name": "no code / trailing-space",

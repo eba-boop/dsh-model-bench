@@ -9,7 +9,7 @@
     {
       "name": "both stubs",
       "text": "```js\nfunction parseCSV(){return []}\nfunction sumColumn(){return 0}\n```",
-      "max": 0.99
+      "expect": 0.166667
     },
     {
       "name": "no code",

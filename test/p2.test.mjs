@@ -86,9 +86,11 @@ test('maxCost hard gate stops further requests, marks partial and records cost s
       await new Promise((r) => setTimeout(r, 20));
       run = runner.get(started.id);
     }
-    assert.equal(run.status, 'done', JSON.stringify(run.issues));
+    assert.equal(run.status, 'invalid', JSON.stringify(run.issues));
+    assert.equal(run.invalid, true);
     const target = run.targets[0];
     assert.equal(target.status, 'partial', 'cost gate should stop the target early');
+    assert.equal(target.capability.invalid, true, 'coverage gate marks capability invalid');
     assert.ok(target.probes.length > 0 && target.probes.length < 32, `probes=${target.probes.length}`);
     assert.ok(target.probes.every((p) => typeof p.cost === 'number' && p.cost >= 0), 'priced probes carry cost');
     assert.ok(run.issues.some((line) => line.includes('费用预算')), run.issues.join(' | '));
@@ -123,20 +125,22 @@ test('load suite: optional plan, concurrent waves recorded and counted', async (
 
 test('agent suite: real temp-dir tools, write/read loop and error recovery', async () => {
   const options = resolveOptions({ suites: ['agent'], repeats: 1, gapMs: 0, timeoutMs: 5000, budgetRequests: 100, agentRounds: 4 });
-  assert.equal(plannedProbes(options), 2);
-  assert.equal(plannedRequests(options), 8);
+  assert.equal(plannedProbes(options), 3);
+  assert.equal(plannedRequests(options), 16);
   const target = { key: 'alpha::alpha/fast', provider: 'alpha', model: 'alpha/fast', meta: { efforts: ['low', 'high'] } };
   const state = { signal: undefined, counts: { calls: 0, tokensIn: 0, tokensOut: 0, cacheReadTokens: 0, cacheWriteTokens: 0 }, issues: [], targets: { [target.key]: {} } };
   const out = await runTarget({ llm: fake.llm }, target, options, state, {});
   const writeRead = out.probes.find((p) => p.case === 'agent-write-read');
   const recover = out.probes.find((p) => p.case === 'agent-recover');
+  const longTask = out.probes.find((p) => p.case === 'agent-long-8');
   assert.ok(writeRead && recover);
   assert.equal(writeRead.score, 1, writeRead.why);
   assert.equal(recover.score, 1, recover.why);
   assert.ok(recover.toolTrace.some((row) => !row.ok), 'first read must fail with ENOENT');
   assert.ok(recover.toolTrace.some((row) => row.name === 'write_file' && row.ok));
   assert.ok(recover.toolTrace.some((row) => row.name === 'read_file' && row.ok && String(row.result.content).includes('recovered')));
-  assert.equal(state.counts.calls, 3 + 4, 'actual calls counted (3 + 4)');
+  assert.ok(longTask && longTask.score === 1, longTask?.why);
+  assert.equal(state.counts.calls, 3 + 4 + 6, 'actual calls counted (3 + 4 + 6)');
 });
 
 test('host adapter: degrades to null for missing services and probeHost reports capabilities', () => {

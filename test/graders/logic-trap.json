@@ -44,7 +44,7 @@
     {
       "name": "correct profit / wrapped",
       "text": "回答如下：\n7\n（完）",
-      "expect": 1
+      "expect": 0
     },
     {
       "name": "last spread trap / trailing-space",
@@ -84,7 +84,7 @@
     {
       "name": "correct with unit / wrapped",
       "text": "回答如下：\n7 元\n（完）",
-      "expect": 1
+      "expect": 0
     },
     {
       "name": "prose / trailing-space",

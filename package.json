@@ -55,7 +55,8 @@
     "typecheck": "tsc -p tsconfig.json",
     "verify": "node scripts/verify.mjs",
     "calibrate": "node scripts/calibrate-grades.mjs",
-    "release-notes": "node scripts/release-notes.mjs"
+    "release-notes": "node scripts/release-notes.mjs",
+    "analyze-items": "node scripts/analyze-items.mjs"
   },
   "devDependencies": {
     "esbuild": "^0.28.2",

@@ -9,12 +9,12 @@
     {
       "name": "third wrong",
       "text": "1) 411 2) 10 3) 5",
-      "expect": 0.6666666666666666
+      "expect": 0.666667
     },
     {
       "name": "only first correct",
       "text": "1) 411 2) 99 3) 88",
-      "expect": 0.3333333333333333
+      "expect": 0.333333
     },
     {
       "name": "two answers only",

@@ -9,8 +9,7 @@
     {
       "name": "first needle only",
       "text": "不存在的暗号-0000",
-      "min": 0,
-      "max": 0.99
+      "expect": 0
     },
     {
       "name": "none",
