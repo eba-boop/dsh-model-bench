@@ -1,3 +1,4 @@
+import test from 'node:test';
 /**
  * 任务 C 回归：进阶分析分层、默认开关、去饱和能力分、分析说明与旧记录补算。
  * 离线运行：node test/analysis.test.mjs
@@ -14,12 +15,11 @@ import * as analyzeMod from '../lib/analyze.js';
 import { ADVANCED_VERSION, DEFAULT_ANALYSIS_FLAGS, applyAdvanced } from '../lib/analyze.js';
 import { benefit } from './fake-llm.mjs';
 
-let passed = 0;
-const pending = [];
 const check = (name, fn) => {
-  pending.push((async () => {
-    try { await fn(); passed += 1; console.log('  ok  ' + name); } catch (error) { console.error('FAIL  ' + name + ': ' + error.message); process.exitCode = 1; }
-  })());
+  // 立即启动（保留原测试对共享临时目录的时序假设），同时注册为 node:test 子测试。
+  let outcome;
+  try { outcome = Promise.resolve(fn()); } catch (error) { outcome = Promise.reject(error); }
+  test(name, async () => { await outcome; });
 };
 
 const freshStore = () => {
@@ -252,5 +252,3 @@ check('analysis.fit=false and analysis.drift=false suppress those derived fields
   }
 });
 
-await Promise.all(pending);
-console.log(`\n${passed} analysis checks passed${process.exitCode ? ', SOME FAILED' : ''}`);

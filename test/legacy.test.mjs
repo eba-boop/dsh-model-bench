@@ -13,7 +13,7 @@ const ROOT = join(TEST_DIR, '..');
 
 for (const file of ['smoke.mjs', 'regressions.mjs']) {
   test(`legacy suite: ${file}`, () => {
-    const result = spawnSync(process.execPath, [join(TEST_DIR, file)], { cwd: ROOT, encoding: 'utf8', timeout: 240000 });
+    const result = spawnSync(process.execPath, ['--test', join(TEST_DIR, file)], { cwd: ROOT, encoding: 'utf8', timeout: 240000 });
     if (result.stdout) process.stdout.write(result.stdout);
     if (result.stderr) process.stderr.write(result.stderr);
     assert.equal(result.status, 0, `${file} exited with ${result.status ?? result.signal}`);

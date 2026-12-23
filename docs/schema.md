@@ -12,7 +12,7 @@
 | `createdAt` / `finishedAt` | ISO string | 起止时间 |
 | `retryOf` | string\|null | 失败重跑来源 runId；重跑记录不入速度池/漂移 |
 | `options` | object | 归一化后的完整选项：`suites`、`preset`、`repeats`、`stabilityRepeats`、`maxCost`、`pricing`、`loadConcurrency`、`loadWaves`、`agentRounds`、`mirrorChat`、`analysis` 等 |
-| `perfProfile` / `capabilityProfile` / `scoreProfile` | string | 口径版本（当前 `2026-12-v3` / `2026-12-cap-v5` / `2026-12-score-v3`） |
+| `perfProfile` / `capabilityProfile` / `scoreProfile` | string | 口径版本（当前 `2026-12-v3` / `2026-12-cap-v6` / `2026-12-score-v3`） |
 | `methodologyVersion` | string | `perfProfile/capabilityProfile/scoreProfile` 合并版本 |
 | `weightMode` | string | `fixed`（默认固定权重）或 `adaptive`（开启 saturationWeights） |
 | `pluginVersion` / `hostVersion` | string\|null | 插件与宿主版本（启动自检带入） |

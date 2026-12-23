@@ -1,3 +1,4 @@
+import test from 'node:test';
 /**
  * 任务 B 回归：静态用例参数化（lib/case-banks.js）与口径 v3。
  * 覆盖：确定性、64 种子题面多样性、answer=满分 / wrong<=0.5、format-conflict 分档、
@@ -12,12 +13,11 @@ import { PERF_PROFILE } from '../lib/bench.js';
 import { detectDrift } from '../lib/insights.js';
 import { benefit } from './fake-llm.mjs';
 
-let passed = 0;
-const pending = [];
 const check = (name, fn) => {
-  pending.push((async () => {
-    try { await fn(); passed += 1; console.log('  ok  ' + name); } catch (error) { console.error('FAIL  ' + name + ': ' + error.message); process.exitCode = 1; }
-  })());
+  // 立即启动（保留原测试对共享临时目录的时序假设），同时注册为 node:test 子测试。
+  let outcome;
+  try { outcome = Promise.resolve(fn()); } catch (error) { outcome = Promise.reject(error); }
+  test(name, async () => { await outcome; });
 };
 
 const IDS = Object.keys(CASE_GENERATORS);
@@ -91,7 +91,7 @@ check('P2 default plan counts with repeats=3 (capability 32 after dedupe) and pr
   const legacy = buildPlan(resolveOptions({ suites: ['perf', 'capability', 'stability'], repeats: 2, stabilityRepeats: 4, burst: 4 }), withMeta);
   assert.equal(legacy.length, 51);
   assert.equal(legacy.reduce((sum, item) => sum + item.calls, 0), 58);
-  assert.equal(CAPABILITY_PROFILE, '2026-12-cap-v5');
+  assert.equal(CAPABILITY_PROFILE, '2026-12-cap-v6');
 });
 
 check('fake-llm uses same seed and wrongCases branches', async () => {
@@ -130,5 +130,3 @@ check('detectDrift filters history by capabilityProfile when provided', () => {
   assert.equal(drift.delta, 10);
 });
 
-await Promise.all(pending);
-console.log(`\n${passed} case-banks checks passed${process.exitCode ? ', SOME FAILED' : ''}`);

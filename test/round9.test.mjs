@@ -1,3 +1,4 @@
+import test from 'node:test';
 /**
  * 第九轮：评审问题核对与本地优化回归（离线、零依赖、不联网）。
  * 覆盖：严格格式题不被早停放宽、种子钳制统一、json-strict 顺序判分、计划 token 估算、
@@ -13,12 +14,11 @@ import { buildPlan, plannedTokenEstimate, resolveOptions } from '../lib/run.js';
 import { summarizeRun, truncationStats } from '../lib/bench.js';
 import { toMarkdown } from '../lib/report.js';
 
-let passed = 0;
-const pending = [];
 const check = (name, fn) => {
-  pending.push((async () => {
-    try { await fn(); passed += 1; console.log('  ok  ' + name); } catch (error) { console.error('FAIL  ' + name + ': ' + error.message); process.exitCode = 1; }
-  })());
+  // 立即启动（保留原测试对共享临时目录的时序假设），同时注册为 node:test 子测试。
+  let outcome;
+  try { outcome = Promise.resolve(fn()); } catch (error) { outcome = Promise.reject(error); }
+  test(name, async () => { await outcome; });
 };
 
 /* ---------- 严格格式：无早停，多出第 5 行必须扣分 ---------- */
@@ -143,5 +143,3 @@ check('stability.js has no UTF-8 BOM and locale files carry token/truncation hin
   }
 });
 
-await Promise.all(pending);
-console.log(`\n${passed} round9 checks passed${process.exitCode ? ', SOME FAILED' : ''}`);

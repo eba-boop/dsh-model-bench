@@ -54,7 +54,8 @@
     "lint": "eslint index.js lib scripts test client/src",
     "typecheck": "tsc -p tsconfig.json",
     "verify": "node scripts/verify.mjs",
-    "calibrate": "node scripts/calibrate-grades.mjs"
+    "calibrate": "node scripts/calibrate-grades.mjs",
+    "release-notes": "node scripts/release-notes.mjs"
   },
   "devDependencies": {
     "esbuild": "^0.28.2",

@@ -60,6 +60,7 @@
     "colHardScore": "Hard",
     "ci95Title": "95% bootstrap CI (median)",
     "costEstimate": "Estimated cost ≈ {cost} {currency} (planned input estimates + output caps; final cost from the run)",
+    "clearHistory": "Clear all history",
     "preset": "Preset",
     "presetCustom": "Custom",
     "presetQuick": "quick: capability only",

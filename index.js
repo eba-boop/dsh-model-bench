@@ -14,7 +14,8 @@ import { toMarkdown, toHtml } from './lib/report.js';
 import { uiDictionaries } from './lib/locale.js';
 import { targetHistory, compareTargets } from './lib/insights.js';
 import { estimatePlanCost } from './lib/cost.js';
-import { probeHost } from './lib/host.js';
+import { probeHost, resolveChatTemplate } from './lib/host.js';
+import { readFeedback, recordFeedback, summarizeFeedback } from './lib/feedback.js';
 
 export const PACKAGE_NAME = 'dsh-model-bench';
 export const PLUGIN_ID = 'dsh-model-bench';
@@ -68,6 +69,7 @@ export function apply(ctx, config) {
     maxConcurrentRuns: () => current.maxConcurrentRuns,
     hostInfo: startupHost,
     mirrorSystemPrompt: startupHost.chatTemplate ?? null,
+    resolveMirrorPrompt: () => resolveChatTemplate(ctx),
   });
   logger.info?.(`[${name}] 评测数据目录 ${benchPaths(process.env).root}`);
 
@@ -115,6 +117,10 @@ export function apply(ctx, config) {
     locale: () => uiDictionaries(),
     // P2 宿主自检：宿主版本、各服务能力探测、启动自检时间。
     doctor: () => ({ ...startupHost, checkedAt: new Date().toISOString(), selfcheck: 'startup-only (no model request)' }),
+    // P2 任务适配反馈闭环（本地 feedback.json，不联网）。
+    feedback: () => readFeedback(process.env),
+    feedbackSummary: (entries) => summarizeFeedback(entries),
+    saveFeedback: (body) => recordFeedback(process.env, body),
     // 与真实执行同一份计划：buildPlan 是唯一清单，这里只做汇总。metas 为每个已选目标的声明（efforts + modalities）；
     // 缺省（未知）时按无档位声明计（不含条件档位校验探针），与实际执行一致；声明为纯文本（modalities 不含 image）时
     // 视觉探针 calls=0（计划里保留一条 skipped 探针，与实际执行一致，但不占请求数）。

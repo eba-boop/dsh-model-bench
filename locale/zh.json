@@ -60,6 +60,7 @@
     "colHardScore": "Hard 能力",
     "ci95Title": "95% bootstrap 区间（中位数）",
     "costEstimate": "预计费用 ≈ {cost} {currency}（按计划输入估算 + 输出上限；实际以运行结果为准）",
+    "clearHistory": "清空全部历史",
     "preset": "预设",
     "presetCustom": "自定义",
     "presetQuick": "quick：仅能力",

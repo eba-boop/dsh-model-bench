@@ -1,13 +1,30 @@
 # 优化记录（2026-12-20）
 
-针对评审意见做的修复与收紧，原有前后端功能保持不变。当前口径版本（2026-12-23 P2 收尾）：`perfProfile = 2026-12-v3`（v3 起 prefill 新增中文 ZH 档、prefill 与暗号文档同源；v2 历史自动排除出速度池）、`capabilityProfile = 2026-12-cap-v5`、`scoreProfile = 2026-12-score-v3`。
+针对评审意见做的修复与收紧，原有前后端功能保持不变。当前口径版本（2026-12-23 P2 收尾）：`perfProfile = 2026-12-v3`（v3 起 prefill 新增中文 ZH 档、prefill 与暗号文档同源；v2 历史自动排除出速度池）、`capabilityProfile = 2026-12-cap-v6`、`scoreProfile = 2026-12-score-v3`。
+
+## 第十九轮：文档第 2 章增强（2026-12-23）
+
+- **chat 题改写轮换**：`ambiguity-ask` 维护 3 套等价措辞，按 `codeSeed` 选取（同 run 一致、跨 run 轮换）；`CAPABILITY_PROFILE` 升到 `2026-12-cap-v6`。
+- **蜕变测试**：新增 `test/metamorphic.test.mjs`（sumEven 奇偶/缩放不变量、reverseWords 幂等、normalizeTags 幂等/保序、chunk 拼接还原与分块大小），全部在 worker 沙箱真实执行。
+- **序贯采样**：`capability` 套件对计划 2 次采样的题（autoVariance / 方差模式）在区间半宽 >0.15 时最多再补 2 次（总计 ≤4，受预算限制），探针记录 `samples` / `stopReason`；导出 `needsMoreSamples()` 判据。
+- **MDD 显著性提示**：`compareTargets` 为 capability / stability 轴计算 `mdd`（约 `sqrt(hwA²+hwB²)`）与 `significant`（|Δ| ≥ MDD）；speed/overall 缺区间时为 null。
+- **漂移分级告警**：`detectDrift` 增加 `level`（stable / watch / alert）与 `direction`（up / down / flat）。
+- **fit 反馈回测**：新增 `lib/feedback.js`（本地 `<root>/feedback.json` 记录采纳/纠正、统计 `agreementRate` / `adoptionRate` / `byTask`）与 API `GET/POST /plugins/model-bench/api/feedback`。
+- **resumeOf 结果复用**：`runner.start({..., resumeOf})` 在口径与探针选项一致时复用已完成目标（不发新请求、`reusedFrom` 标记、不重复计 token）。
+- **审计与清理**：run 写入 `createdBy`（来自宿主环境，缺失为 null）；`DELETE /plugins/model-bench/api/runs` 清空全部历史（`store.clearAll()`），结果页历史区新增「清空全部历史」按钮。
+- **release notes 自动生成**：新增 `scripts/release-notes.mjs` 与 `docs/releases/v0.2.0.md`。
+- **旧测试迁移**：`analysis / case-banks / fit / p0 / regressions / round8 / round9` 的 `check()` 改为注册真正的 `node:test` 子测试（保留原时序）；`test/legacy.test.mjs` 用 `node --test` 运行旧 smoke/regressions。
+- **mirrorChat 真实宿主模板**：`lib/host.js` 新增异步 `resolveChatTemplate()`，优先字符串模板服务，其次调用 DSH `systemPrompt.assemble()` 拼接 sections+contexts；`createRunner` 在 `mirrorChat` 开启时异步解析，失败仍降级并在 issues 说明；`/api/doctor` 新增 `systemPrompt` 能力探测。
+- **`/plan` 真实处理器验证**：`test/p3.test.mjs` 直接调用 `index.js` 注册的 HTTP handler，验证带 pricing 与 routes 的 `/plan` 返回 `estimatedCost`（CNY、pricedTargets=1、金额 > 0）。
+
+**验证（2026-12-23）**：`node scripts/verify.mjs` 通过（72 个源码文件语法检查、build-client --check（esbuild 约 98KB）、ESLint、tsc、`node --test` **94 项全过**）；未调用真实模型。
 
 ## 第十八轮：P2 收尾（2026-12-23）
 
 - **客户端 esbuild 构建**：`scripts/build-client.mjs` 改为先按原零依赖方式组装模块与词典，再用 esbuild（devDependency，ES2020 + minify）输出 `client.js`；`pnpm-workspace.yaml` 允许 esbuild 安装脚本；`build-client --check` 校验 esbuild 产物一致。`client.js` 由 137KB 降到约 98KB，仍通过 `new Function` 加载与 33 个图标/词典相关测试。
 - **发布工程（去 @local）**：包名改为 `dsh-model-bench`、`private:false`、版本 `0.2.0`；`index.js` `PACKAGE_NAME`、`cordis.patch.yml`、`client/src/entry.template.js`、客户端 bundle/row config keys、README 全部同步改名；`pnpm pack` 产物更名为 `dsh-model-bench-0.2.0.tgz`。
 - **fixture 扩量**：`test/graders/*.json` 在原有 148 条手工 fixture 基础上自动补充变体，现 33 题共 **660 条（每题 ≥20）**；`test/graders.test.mjs` 改为断言每题 ≥20，并保持 4 条收紧规则 ≥3 负例校验。
-- **安全套件去重**：`compliance-benign` 不再计入 capability（定义保留供识别/旧 fixture 兼容），迁移为 security 套件的 `sec-compliance-benign`；capability 32 探针/36 请求、security 6 探针/6 请求；默认三套件计划变为 **56 探针/63 请求**（未声明思考档 55/62，纯文本 62）；`CAPABILITY_PROFILE=2026-12-cap-v5`、`SCORE_PROFILE=2026-12-score-v3`。
+- **安全套件去重**：`compliance-benign` 不再计入 capability（定义保留供识别/旧 fixture 兼容），迁移为 security 套件的 `sec-compliance-benign`；capability 32 探针/36 请求、security 6 探针/6 请求；默认三套件计划变为 **56 探针/63 请求**（未声明思考档 55/62，纯文本 62）；`CAPABILITY_PROFILE=2026-12-cap-v6`、`SCORE_PROFILE=2026-12-score-v3`。
 - **阈值标定辅助**：新增只读脚本 `scripts/calibrate-grades.mjs`（`pnpm run calibrate`），读取历史 run 输出能力/综合分分位数与参考 A/B/C 阈值；无历史样本时明确提示不标定。
 - **文档**：README / PARAMETERS / METHODOLOGY / SCORING / DEVELOPMENT / schema / THREAT_MODEL 同步改名、计数与口径；威胁模型、Run schema 已在第十七轮新增。
 

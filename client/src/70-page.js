@@ -212,7 +212,9 @@ __clientDef('page', () => {
     const historySection = h('div', { className: 'dmb-card dmb-section' },
       h('div', { className: 'dmb-bar', style: { justifyContent: 'space-between' } },
         h('h3', null, t('history')),
-        h('button', { type: 'button', className: 'dmb-sm', onClick: () => { loadHistory(); loadCatalog(); } }, t('refreshHistory'))),
+        h('div', { className: 'dmb-bar' },
+          h('button', { type: 'button', className: 'dmb-sm', onClick: () => { loadHistory(); loadCatalog(); } }, t('refreshHistory')),
+          h('button', { type: 'button', className: 'dmb-sm', disabled: !history.length, onClick: () => { api('/runs', { method: 'DELETE' }).then(() => { loadHistory(); }).catch(() => {}); } }, t('clearHistory')))),
       !history.length ? h('div', { className: 'dmb-empty' }, t('historyEmpty')) : h('div', { className: 'dmb-history' }, history.map((row) => {
         const first = row.targets?.[0];
         const count = row.targets?.length ?? 0;

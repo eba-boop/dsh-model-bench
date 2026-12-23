@@ -5,11 +5,12 @@
 - 开始时间：2026-12-23T00:00:00.000Z
 - 结束时间：2026-12-23T00:01:00.000Z
 - 口径 perfProfile：2026-12-v3
-- 口径 capabilityProfile：2026-12-cap-v5
+- 口径 capabilityProfile：2026-12-cap-v6
 - 口径 scoreProfile：2026-12-score-v3
 - 评分权重模式：fixed（固定基础权重）
-- 方法论版本：2026-12-v3/2026-12-cap-v5/2026-12-score-v3
+- 方法论版本：2026-12-v3/2026-12-cap-v6/2026-12-score-v3
 - 插件版本 / 宿主版本：0.2.0 / 0.3.0-rc.4
+- 创建者：tester
 - 目标：Alpha Fast（alpha/alpha/fast）
 - 选项：套件 perf/capability/stability · 重复 3 · 稳定性重复 4 · burst 4 · 档位 default · 并发 1 · 预算 800 · 长上下文 24000 字符
 

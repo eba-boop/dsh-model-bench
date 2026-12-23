@@ -1,3 +1,4 @@
+import test from 'node:test';
 /**
  * 回归自测：针对评审提出的问题逐条加断言（离线、假 LLM、不联网、不写真实 profile）。
  * 运行：node test/regressions.mjs
@@ -18,12 +19,11 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-let passed = 0;
-const pending = [];
 const check = (name, fn) => {
-  pending.push((async () => {
-    try { await fn(); passed += 1; console.log('  ok  ' + name); } catch (error) { console.error('FAIL  ' + name + ': ' + error.message); process.exitCode = 1; }
-  })());
+  // 立即启动（保留原测试对共享临时目录的时序假设），同时注册为 node:test 子测试。
+  let outcome;
+  try { outcome = Promise.resolve(fn()); } catch (error) { outcome = Promise.reject(error); }
+  test(name, async () => { await outcome; });
 };
 
 /* ---------- ① 超时判定 ---------- */
@@ -879,5 +879,3 @@ check('csv: text starting with = + - @ (or TAB/CR) gets a leading space; normal 
   }
 }
 
-await Promise.all(pending);
-console.log(`\n${passed} checks passed${process.exitCode ? ', SOME FAILED' : ''}`);

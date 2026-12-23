@@ -96,7 +96,7 @@ test('maxCost hard gate stops further requests, marks partial and records cost s
     assert.equal(run.summary.cost.total, run.cost.total);
     assert.equal(run.pluginVersion, '0.2.0');
     assert.equal(run.hostVersion, '0.3.0-rc.4');
-    assert.match(run.methodologyVersion, /^2026-12-v3\/2026-12-cap-v5\/2026-12-score-v3$/);
+    assert.match(run.methodologyVersion, /^2026-12-v3\/2026-12-cap-v6\/2026-12-score-v3$/);
   } finally {
     if (prev === undefined) delete process.env.DSH_MODEL_BENCH_ROOT; else process.env.DSH_MODEL_BENCH_ROOT = prev;
     rmSync(root, { recursive: true, force: true });

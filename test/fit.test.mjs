@@ -1,3 +1,4 @@
+import test from 'node:test';
 /**
  * 任务适配推荐 / 任务类型排名 纯逻辑回归（离线、零依赖、不联网、不调用模型）。
  * 运行：node test/fit.test.mjs
@@ -15,9 +16,11 @@ import { capabilityCases } from '../lib/cases.js';
 import { capabilityScore, summarizeRun, targetMetrics, PERF_PROFILE, SCORE_PROFILE, MIN_SPEED_POOL } from '../lib/bench.js';
 import { applyAdvanced } from '../lib/analyze.js';
 
-let passed = 0;
 const check = (name, fn) => {
-  try { fn(); passed += 1; console.log('  ok  ' + name); } catch (error) { console.error('FAIL  ' + name + ': ' + error.message); process.exitCode = 1; }
+  // 立即启动（保留原测试对共享临时目录的时序假设），同时注册为 node:test 子测试。
+  let outcome;
+  try { outcome = Promise.resolve(fn()); } catch (error) { outcome = Promise.reject(error); }
+  test(name, async () => { await outcome; });
 };
 
 const target = (over = {}) => ({
@@ -285,4 +288,3 @@ check('ranks are stable when the same fixture is recomputed in a different targe
   }
 });
 
-console.log(`\n${passed} fit checks passed${process.exitCode ? ', SOME FAILED' : ''}`);

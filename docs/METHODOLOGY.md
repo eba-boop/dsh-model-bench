@@ -52,7 +52,7 @@
 
 **非代码题也参数化（`lib/case-banks.js`）**：`json-strict`、`json-nested`、`format-exact`、`format-constraint`、`format-conflict`、`math-chain`、`math-word`、`logic-order`、`logic-trap`、`reasoning-trap`、`cn-knowledge`、`translate-both`、`summary-fidelity` 共 13 个用例由纯生成器 `(seed) => { prompt, answer, wrong }` 生成；`answer` 为结构化正确答案（含规范回复 `reply`），`wrong` 为典型错答。`capabilityCases({ codeSeed })` 把种子同时传给非代码题库与代码题；未传/传 0 时非代码题按 0 生成。判分读取生成器答案，`test/fake-llm.mjs` 用同一个 `codeSeed` 调同一批生成器（支持 `benefit({ codeSeed, wrongCases })`），因此题面、判分与假模型三处不会漂移。所有 13 个生成器在 64 个种子上均满足题面重复率 < 10%，规范回复满分、错答 ≤ 0.5。
 
-> 口径：能力题面参数化属于判分口径变更，`CAPABILITY_PROFILE` 已从 v2 升到 v3；P1 又因收紧 4 条判据、统一 `why/parts` 判定结构、补全全部 33 题难度标注升到 **`2026-12-cap-v5`**。旧口径历史能力分不参与饱和题统计，也不作为漂移基线；`detectDrift(..., { capabilityProfile })` 已支持按该口径过滤。
+> 口径：能力题面参数化属于判分口径变更，`CAPABILITY_PROFILE` 已从 v2 升到 v3；P1 又因收紧 4 条判据、统一 `why/parts` 判定结构、补全全部 33 题难度标注升到 **`2026-12-cap-v6`**。旧口径历史能力分不参与饱和题统计，也不作为漂移基线；`detectDrift(..., { capabilityProfile })` 已支持按该口径过滤。
 
 **难度标注**：计划项与探针上带 `difficulty: easy|mid|hard`（`lib/suites/capability.js` 的 `plan`/`run`），不影响加权（仍按各题 `weight`）。hard 题给 2–2.5 权重，`code-lru` 自身 `maxTokens` 为 800（未声明思考档时也保留）。性能断言与功能断言分两次沙箱调用（`perfTestTotal=2`）：功能 7/7 + 性能 2/2 通过 = 9/9；功能全过但性能只过 1 条（功能对、扫描超限或超时）= 8/9（防止用线性数组蒙混过关）；语法错误/无代码仍是 0 分。
 
@@ -92,7 +92,7 @@
 
 ### 1. 饱和题识别与权重自适应（`lib/saturation.js`）
 
-- 每条已完成 run 的 `target.capability.caseStats` 记录每道能力题的**逐次采样分数**（含 `id/group/difficulty/scores`，不含模型输出），并随 run 与索引摘要落盘；`run.capabilityProfile`（当前 `2026-12-cap-v5`）是能力用例口径版本，新增/修改用例或判分语义时递增，旧口径记录不参与饱和题统计与漂移基线。
+- 每条已完成 run 的 `target.capability.caseStats` 记录每道能力题的**逐次采样分数**（含 `id/group/difficulty/scores`，不含模型输出），并随 run 与索引摘要落盘；`run.capabilityProfile`（当前 `2026-12-cap-v6`）是能力用例口径版本，新增/修改用例或判分语义时递增，旧口径记录不参与饱和题统计与漂移基线。
 - 统计口径：只计入 `status==='done'`、非 `retryOf`、`capabilityProfile` 相同的历史 run；按题累计采样（方差/自动采样的一条探针带 `scores`，按原始多次采样计）。**饱和题** = 样本数 ≥ 8 且满分率 ≥ 90% 且采样方差 ≤ 0.02；**近满分题** = 样本数 ≥ 8 且满分率 ≥ 80%（且未到饱和）。
 - 权重调整：饱和题权重 ×0.5（不低于 0.5），释放出的权重按基础权重比例全部挪给**组合题**（`tool-loop`、`tool-loop-revise`、`code-compose-csv`、`needle-3`）与 **hard 题**（`difficulty==='hard'`）；最后一个接收方吃掉舍入残差，权重总和严格守恒（回归断言到 1e-6）。没有满足条件的优先题时权重不变。
 - 自动采样：满分率 ≥ 80% 的近满分题即使 `capabilityVariance=false` 也自动取 2 次（`capability.variance`、探针 `scores`/`spread` 与 `autoSampled:true`），饱和题本身不再自动采样（已长期满分，再采样只浪费请求）。自动采样不改变探针数，只增加对应请求数。

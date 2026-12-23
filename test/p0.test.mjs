@@ -1,3 +1,4 @@
+import test from 'node:test';
 /**
  * P0 回归：分数可比性（速度池过滤、decode 截断、scoreProfile）与隐私底线（脱敏、summary-only），
  * 以及顺手修复的 cancel 路由边界与 stabilityScore 边界。
@@ -17,12 +18,11 @@ import { run as runPerf } from '../lib/suites/perf.js';
 import { registerWeb } from '../lib/web.js';
 import { applyAdvanced } from '../lib/analyze.js';
 
-let passed = 0;
-const pending = [];
 const check = (name, fn) => {
-  pending.push((async () => {
-    try { await fn(); passed += 1; console.log('  ok  ' + name); } catch (error) { console.error('FAIL  ' + name + ': ' + error.message); process.exitCode = 1; }
-  })());
+  // 立即启动（保留原测试对共享临时目录的时序假设），同时注册为 node:test 子测试。
+  let outcome;
+  try { outcome = Promise.resolve(fn()); } catch (error) { outcome = Promise.reject(error); }
+  test(name, async () => { await outcome; });
 };
 
 const freshStore = () => {
@@ -262,5 +262,3 @@ check('privacyMode defaults resolve, web cancel requires exact route length, sta
   assert.equal(cancelled, 1);
 });
 
-await Promise.all(pending);
-console.log(`\n${passed} p0 checks passed${process.exitCode ? ', SOME FAILED' : ''}`);

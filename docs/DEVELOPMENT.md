@@ -56,7 +56,7 @@ pnpm run verify        # syntax check + build check + lint + typecheck + node --
 ## 判分与沙箱约定（P1）
 
 - 每个 `grade()` / `gradeCalls()` / `gradeLoop()` / `gradeRevise()` 返回统一结构 `{ score(0–1), note(兼容), why(判分理由), parts?(0–1 分项) }`；`lib/suites/capability.js` 与 `lib/suites/security.js` 会把 `why/parts` 写入探针，CSV 导出含 `why/parts/difficulty` 列，报告失败明细展示 `why` 与分项。
-- 改判分规则必须同步改 fixture 并跑 `test/graders.test.mjs`；判分语义变化时递增 `CAPABILITY_PROFILE`（当前 `2026-12-cap-v5`）、口径变化递增 `SCORE_PROFILE`（当前 `2026-12-score-v3`）。
+- 改判分规则必须同步改 fixture 并跑 `test/graders.test.mjs`；判分语义变化时递增 `CAPABILITY_PROFILE`（当前 `2026-12-cap-v6`）、口径变化递增 `SCORE_PROFILE`（当前 `2026-12-score-v3`）。
 - 代码题在 `lib/sandbox.js` 中执行：第一道防线是 `worker_threads`（`lib/sandbox-worker.js`，resourceLimits 64MB/16MB、父进程墙钟超时 `terminate()`）；worker 内部用 `runCodeSync` 的 `node:vm`（null 原型、禁字符串/WASM 编译、同步 400ms 超时）做第二道防线。worker 线程并非进程级安全边界，不要把宿主对象放进 `workerData` 或 vm 上下文。
 
 ## 持续集成（GitHub Actions）

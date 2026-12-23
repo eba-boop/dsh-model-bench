@@ -1,3 +1,4 @@
+import test from 'node:test';
 /**
  * 第八轮回归：饱和题权重自适应 / 统计置信度 / 公平性修正（视觉模态、速度池 key、冷启动同轮成对比较）
  * / 新增用例（冲突指令格式题、多轮工具闭环后二次修改、代码边界用例）/ 客户端词典兜底。
@@ -20,20 +21,25 @@ import { runCode } from '../lib/sandbox.js';
 import { RunStore } from '../lib/store.js';
 import { benefit } from './fake-llm.mjs';
 
-let passed = 0;
-const pending = [];
+const check = (name, fn) => {
+  // 立即启动（保留原测试对共享临时目录的时序假设），同时注册为 node:test 子测试。
+  let outcome;
+  try { outcome = Promise.resolve(fn()); } catch (error) { outcome = Promise.reject(error); }
+  test(name, async () => { await outcome; });
+};
+
 let summaryRunSeq = 0;
-const summarizeWithAdvanced = (targets, { history = [], effort = 'high' } = {}) => {
+/** 构造一个运行并走 summarizeRun + applyAdvanced，返回完整 summary（供速度来源/拟合测试使用）。 */
+function summarizeWithAdvanced(targets, { history = [], effort = 'high' } = {}) {
+  const run = {
+    id: `round8-summary-${++summaryRunSeq}`, status: 'done', perfProfile: PERF_PROFILE, scoreProfile: SCORE_PROFILE,
+    options: { parallelTargets: 1, effort }, targets,
+  };
   const summary = summarizeRun(targets, { history, effort });
-  const run = { id: `round8-summary-${++summaryRunSeq}`, status: 'done', perfProfile: PERF_PROFILE, scoreProfile: SCORE_PROFILE, options: { parallelTargets: 1, effort }, targets, summary };
+  run.summary = summary;
   applyAdvanced(run, { history });
   return summary;
-};
-const check = (name, fn) => {
-  pending.push((async () => {
-    try { await fn(); passed += 1; console.log('  ok  ' + name); } catch (error) { console.error('FAIL  ' + name + ': ' + error.message); process.exitCode = 1; }
-  })());
-};
+}
 
 /* ---------- 统计置信度 ---------- */
 check('wilson: 3/4 -> 0.75 [0.30, 0.95]; 0/0 and out-of-range -> null; rounding to 3 decimals', () => {
@@ -557,6 +563,3 @@ check('client fallback: apply() survives throwing locale.register and offline /s
     console.warn = prevWarn;
   }
 });
-
-await Promise.all(pending);
-console.log(`\n${passed} round8 checks passed${process.exitCode ? ', SOME FAILED' : ''}`);

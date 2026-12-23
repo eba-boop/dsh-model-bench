@@ -340,10 +340,13 @@ const fullRun = {
   // axes：delta = a - b，四舍五入 2 位；任一非有限为 null
   const axisById = Object.fromEntries(cmp.axes.map((x) => [x.id, x]));
   assert.deepEqual(cmp.axes.map((x) => x.id), ['capability', 'speed', 'stability', 'overall']);
-  assert.deepEqual(axisById.capability, { id: 'capability', a: 86.44, b: 73.2, delta: 13.24 });
-  assert.deepEqual(axisById.speed, { id: 'speed', a: 60.25, b: 66.4, delta: -6.15 });
-  assert.deepEqual(axisById.stability, { id: 'stability', a: 90.1, b: 82, delta: 8.1 });
-  assert.deepEqual(axisById.overall, { id: 'overall', a: 81.555, b: null, delta: null });
+  const axisCore = (x) => ({ id: x.id, a: x.a, b: x.b, delta: x.delta });
+  assert.deepEqual(axisCore(axisById.capability), { id: 'capability', a: 86.44, b: 73.2, delta: 13.24 });
+  assert.deepEqual(axisCore(axisById.speed), { id: 'speed', a: 60.25, b: 66.4, delta: -6.15 });
+  assert.deepEqual(axisCore(axisById.stability), { id: 'stability', a: 90.1, b: 82, delta: 8.1 });
+  assert.deepEqual(axisCore(axisById.overall), { id: 'overall', a: 81.555, b: null, delta: null });
+  assert.equal(axisById.speed.mdd, null);
+  assert.equal(axisById.speed.significant, null);
 
   // 探针对齐：a 顺序在前，b 独有在后
   assert.deepEqual(cmp.probes.map((p) => `${p.suite}::${p.caseId ?? p.label}`), [
