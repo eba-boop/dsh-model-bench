@@ -133,8 +133,25 @@ __clientDef('page', () => {
         const targets = (run.targets ?? [])
           .filter(hasFailures)
           .map((row) => ({ provider: row.provider, model: row.model, label: row.label }));
-        if (!targets.length) { setStartError(t('retryFailed')); return; }
+        if (!targets.length) { setStartError(t('noRetryTargets')); return; }
         const value = await api('/runs', { body: { targets, options: run.options ?? {}, retryOf: run.id } });
+        if (!mountedRef.current) return;
+        setRun(value.run); setView('results'); setSelectedKey(value.run.targets?.[0]?.key ?? null);
+        startPolling(value.id);
+      } catch (error) { if (mountedRef.current) setStartError(t('startFailed', { reason: error.message })); }
+      finally { if (mountedRef.current) setStarting(false); }
+    };
+
+    /**
+     * P0-2：继续评测并出分。服务端按 probe 粒度复用成功/计划内跳过探针，只重跑失败、未确定与缺失的探针，
+     * 再合并成一份新的完整 run 正常计分（resumeOf）。与 retryOf 诊断重跑不同，这个操作会出 axes/grade/rank。
+     */
+    const continueRun = async () => {
+      if (!run || starting || running) return;
+      setStarting(true); setStartError(null); setRun(null); setSelectedKey(null);
+      try {
+        const targets = (run.targets ?? []).map((row) => ({ provider: row.provider, model: row.model, label: row.label }));
+        const value = await api('/runs', { body: { targets, options: run.options ?? {}, resumeOf: run.id } });
         if (!mountedRef.current) return;
         setRun(value.run); setView('results'); setSelectedKey(value.run.targets?.[0]?.key ?? null);
         startPolling(value.id);
@@ -201,13 +218,26 @@ __clientDef('page', () => {
     const total = run?.targets?.reduce((sum, x) => sum + (x.total ?? 0), 0) ?? 0;
     const doneCount = run?.targets?.reduce((sum, x) => sum + (x.done ?? 0), 0) ?? 0;
     const elapsed = run ? Math.max(0, Math.round((Date.parse(run.finishedAt ?? new Date(nowTick).toISOString()) - Date.parse(run.createdAt)) / 1000)) : 0;
+    const failureSkips = new Set(['infra-error', 'config-error', 'budget-exhausted', 'unknown-error']);
+    const isRetryableProbe = (p) => Boolean(p) && p.suite !== 'preflight' && (
+      (p.skipped && failureSkips.has(String(p.skipped)))
+      || p.invalidating === true
+      || p.ok === false
+      || (Number.isFinite(p.score) && p.score < 1)
+    );
+    const canContinue = Boolean(run) && run.status !== 'running' && run.status !== 'cancelling' && !run.retryOf
+      && (run.status === 'invalid' || run.status === 'partial' || run.status === 'cancelled' || run.status === 'interrupted'
+        || (run.targets ?? []).some((x) => (x.probes ?? []).some(isRetryableProbe)));
+    const canDiagnosticRetry = Boolean(run) && run.status !== 'running' && run.status !== 'cancelling'
+      && (run.targets ?? []).some((x) => (x.probes ?? []).some((p) => p.suite !== 'preflight' && !p.skipped && (p.ok === false || (Number.isFinite(p.score) && p.score < 1))));
 
     const header = h('div', { className: 'dmb-head' },
       h('div', null,
         h('h2', { className: 'dmb-title' }, h(BenchGlyph, { size: 20 }), t('title')),
         h('p', { className: 'dmb-sub' }, view === 'results' && run
           ? `${run.id} · ${run.suiteVersion ?? 'legacy suite'} · ${run.scoreProfile ?? 'legacy'} · ${run.finishedAt ?? run.createdAt ?? ''}`
-          : t('subtitle'))),
+          : t('subtitle')),
+        view !== 'results' ? h('p', { className: 'dmb-hint', style: { marginTop: 4 } }, t('preflightHint')) : null),
       h('div', { className: 'dmb-bar' },
         view === 'results' ? h('button', { type: 'button', onClick: () => { stopPolling(); setView('setup'); setStartError(null); } }, `← ${t('backToSetup')}`) : null));
 
@@ -262,6 +292,20 @@ __clientDef('page', () => {
               run.counts?.cacheReadTokens || run.counts?.cacheWriteTokens ? h('span', null, `cache read ${run.counts.cacheReadTokens ?? 0} / write ${run.counts.cacheWriteTokens ?? 0}`) : null,
               h('span', null, t('elapsed', { sec: elapsed })))) : null,
           run.issues?.length ? h('div', { className: 'dmb-notice dmb-warn' }, run.issues.join(' · ')) : null,
+          run.invalidReason ? h('div', { className: 'dmb-notice dmb-err', role: 'alert' }, t('invalidReason', { reason: run.invalidReason })) : null,
+          run.failureSummary ? h('div', { className: `dmb-notice${run.failureSummary.invalid ? ' dmb-warn' : ''}`, role: 'status' },
+            t('failureSummary', {
+              infra: run.failureSummary.byClass?.infra ?? 0,
+              config: run.failureSummary.byClass?.config ?? 0,
+              budget: run.failureSummary.byClass?.budget ?? 0,
+              unknown: run.failureSummary.byClass?.unknown ?? 0,
+              model: run.failureSummary.byClass?.model ?? 0,
+              checked: run.failureSummary.checked ?? 0,
+              invalidating: run.failureSummary.invalidating ?? 0,
+            })) : null,
+          run.resumeOf ? h('div', { className: 'dmb-notice', role: 'status' },
+            t('resumeInfo', { base: run.resumeOf, reused: run.reusedProbes ?? 0, retry: run.retryAttempts ?? 0, new: run.newProbes ?? 0 })) : null,
+          (run.retryOf && !run.resumeOf) ? h('div', { className: 'dmb-notice', role: 'status' }, t('diagnosticInfo')) : null,
           // 漂移提示条：同模型与上一次同口径运行相比，能力分变化超过阈值（5 分）时提醒“可能在后台更新”。
           (run.targets ?? []).filter((x) => x.drift?.suspect).map((x) => h('div', { key: `drift:${x.key}`, className: 'dmb-notice dmb-warn', role: 'status' },
             `${x.label} · ${t('driftWarn')} · ${t('driftDetail', { previous: fmtScore(x.drift.previous), current: fmtScore(x.axes?.capability), delta: `${x.drift.delta > 0 ? '+' : ''}${x.drift.delta}`, threshold: x.drift.threshold })}`)),
@@ -278,8 +322,11 @@ __clientDef('page', () => {
           run.summary?.bt?.ranking?.length ? h('p', { className: 'dmb-hint', style: { marginTop: 4 } }, `${t('btRanking')}：${run.summary.bt.ranking.map((r) => `${r.label} #${r.rank}（${r.rankRange?.[0]}–${r.rankRange?.[1]}）Elo ${r.elo}`).join(' · ')}`) : null,
           h('div', { className: 'dmb-actions' },
             h('button', { type: 'button', className: 'dmb-primary', onClick: () => { stopPolling(); setView('setup'); setStartError(null); } }, `← ${t('backToSetup')}`),
-            // 失败探针单独重跑：沿用本轮目标与参数，服务端按 retryOf 只跑上一轮失败/未满分的探针。
-            run.status !== 'running' && run.status !== 'cancelling' && (run.targets ?? []).some((x) => (x.probes ?? []).some((p) => !p.skipped && (p.ok === false || (Number.isFinite(p.score) && p.score < 1))))
+            // P0-2 首选：续跑并合并出最终成绩；成功探针不重发请求，只重跑失败/未确定/缺失项。
+            canContinue
+              ? h('button', { type: 'button', className: 'dmb-primary', disabled: starting, onClick: continueRun }, starting ? t('continuingRun') : t('continueRun')) : null,
+            // 原 retryOf 保留为诊断模式：只重跑失败探针，明确不计总分/等级。
+            canDiagnosticRetry
               ? h('button', { type: 'button', disabled: starting, onClick: retryFailed }, starting ? t('retryingFailed') : t('retryFailed')) : null),
           startError ? h('div', { className: 'dmb-notice dmb-err', role: 'alert' }, startError) : null),
         current ? h(TargetDetail, { key: current.key, t, target: current, run, onClose: () => setSelectedKey(null) }) : null,

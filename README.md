@@ -7,7 +7,7 @@
 - **侧栏页面**：点击左侧栏的 **评测**，刷新目录后勾选目标与套件，点 **开始评测**。结果表支持排序、逐探针详情、历史趋势、目标对比，以及 JSON / CSV / Markdown / HTML 导出。
 - **对话工具**：直接对模型说「用 `model_bench` 测一下 magpie 下的 qwenwork/deepseek-flash」。支持 `action=list`、`run`、`status`、`cancel`。
 
-> 评测会真实调用模型并消耗 token。默认三套件（`repeats=3`）下，单目标为 **56 个探针 / 约 63 次请求**（具体口径见下表）；正式开跑前可在按钮旁查看预计请求数与输入/输出上限估算。
+> 评测会真实调用模型并消耗 token。默认三套件（`repeats=3`）下，单目标为 **56 个套件探针 / 约 63 次套件请求**（具体口径见下表）；P0 起每个目标还会先发 1 个连通性 `preflight` 探针/请求（默认开启、计入预算与成本、不计分）。正式开跑前可在按钮旁查看预计请求数与输入/输出上限估算。
 
 ### 对话工具速查
 
@@ -23,13 +23,35 @@
 - 停用 / 卸载：在插件页移除该 bundle；`<DSH_HOME>/model-bench` 中的历史记录会保留，可手动删除。
 - 构建、测试、CI 与升级方式见 [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)。
 
+### 可靠性：失败分类、预检与熔断（P0）
+
+- 失败分类只读取 `finish` / `code` / HTTP `status` / 是否拿到模型响应等结构化事实，**不解析 `error.message`**。`TRANSPORT`、`ECONNREFUSED`、429/5xx、超时、中止、鉴权/配置、输出预算和未知运行错误都不会再被当成模型能力低分。
+- 默认每个目标先做 1 个极小连通性 `preflight` 探针/请求：网关掉线时直接 `invalid`，不会跑完 71 个探针后给出 D；预检计入请求/费用预算与成本，但不计分。
+- `infra / config / budget / unknown` 合计占有效观察 > 5%，或连续 3 个运行期失败 / 有效观察 ≥8 且失败率 ≥25% 触发熔断 → 整轮 `invalid`、不出分不出等级；`retryOf` 重跑同样受此约束。
+- 能力、安全、稳定性、Agent 遇到非模型失败会按 `infra-error` / `config-error` / `budget-exhausted` / `unknown-error` 跳过，不计入模型表现；只有完整响应且判分未通过才是 `model`。
+- 详细规则、字段与边界见 [docs/FAILURE_CLASSIFICATION.md](docs/FAILURE_CLASSIFICATION.md)。
+
+### 续跑合并（P0-2）
+
+- 结果页首选 **继续评测并出分**（`resumeOf`）：来源 run 的成功/计划内跳过探针原样复用；只重跑失败、未确定（`infra/config/budget/unknown`、`score<1`、`ok:false`）和缺失的 probe key；合并成新的完整 run 正常出 `axes / grade / rank / 趋势`。
+- 合并 run 的 `counts / cost / truncation` **只统计本轮新增请求**；`target.probes` 是完整合并集合；`reusedProbes / newProbes / retryAttempts / baseRunId` 记录增量与溯源。全成功的来源仍可零请求整目标复用（`reusedFrom` 兼容）。
+- 原 `retryOf` 仍保留为**诊断重跑**（只跑失败子集、`partial`、无等级、不进排名），按钮文案已改为“仅重跑诊断（不出总分）”；诊断记录不能作为 `resumeOf` 的来源。`retryOf` 与 `resumeOf` 互斥。
+- 续跑沿用来源 run 的参数；要求 profile / suiteVersion / promptSetHash 一致，否则明确报错不混口径。详见 [docs/RESUME_AND_RETRY.md](docs/RESUME_AND_RETRY.md)。
+
+### 输出预算与截断（P0-3）
+
+- 声明思考档的模型：安全题预算至少与 `capabilityMaxTokens` 对齐（默认 2048，可用 `securityMaxTokens` 单独覆盖）；Agent 每轮同理（`agentMaxTokens`）；稳定性 stop 与 load 也按思考档放大，避免推理耗尽 token 后空正文。未声明思考档的模型沿用原用例预算。
+- 任何内容型探针遇到 **`finish=max-tokens` 且无正文/无工具调用**，先用 2 倍 `maxTokens` 重试一次（`budgetRetried`/`budgetRetry` 落盘，attempts/tokens/cost 如实累加）；仍为空 → `budget-exhausted`，从能力/安全/稳定性/Agent 分母跳过（`securityScore` 不再把空回答当 0 分），整轮 budget invalidating 率 >5% 时 invalid。
+- Agent 保留最后一次调用的真实 `finish`，不会用 `finalOk` 把 `max-tokens` 掩盖成 `stop`；稳定性 `truncate` 探针仍是按设计的 24-token 截断，不重试、不标 budget；性能套件不做预算重试。
+- 完整预算表、重试与截断规则见 [docs/OUTPUT_BUDGET.md](docs/OUTPUT_BUDGET.md)。
+
 ## 使用流程
 
 1. 打开左侧栏 **评测**，点 **刷新目录** 读取当前 `listProviders()` / `listModels()` 结果，勾选要测的模型。
 2. 选择套件、调整常用参数，点 **开始评测**；页面实时显示进度、请求数、token 与已用时间，可取消。
 3. 完成后，总览表按综合/能力/速度/稳定性排序；点任意一行打开目标详情，查看逐探针得分、TTFT、吞吐、ITL、缓存、思考占比与原始输出。
 4. 多目标时可打开「目标对比」；详情页可看「历史趋势」；结果页底部有任务适配推荐与各任务类型排名。
-5. 可导出 JSON / CSV / Markdown / HTML；历史记录中可重新载入、删除或只重跑失败/未满分探针。
+5. 可导出 JSON / CSV / Markdown / HTML；历史记录中可重新载入、删除。失败或无效后可点 **继续评测并出分**（probe 粒度复用成功探针、只重跑失败/未确定/缺失项并合并计分）；**仅重跑诊断（不出总分）** 保留旧 `retryOf` 行为，只跑失败子集、不出等级。
 
 ## 套件与默认组合
 
@@ -125,6 +147,10 @@
 - **为什么速度分是空的？** 同批次同口径目标不足 3 个，且历史池样本不足 8 个；为避免用 1–2 个样本给出失真排名，此时只展示绝对指标与区间。
 - **为什么能力分没满？** 先看目标详情里的失败/未满分探针与判分说明；代码题会运行沙箱断言，工具题需要正确调用工具，严格格式题要求行数与内容同时满足。
 - **为什么截断提示出现？** 有探针因输出上限 `max-tokens` 提前结束；可提高 `capabilityMaxTokens` 后重新评测，并查看具体探针。
+- **为什么高思考档的安全题/Agent 会空正文或报 `budget-exhausted`？** P0-3 已把安全/Agent/stop/load 的预算按思考档放大，并对空 `max-tokens` 自动 2 倍预算重试一次。仍为空说明上限仍不够：提高 `securityMaxTokens` / `agentMaxTokens` / `capabilityMaxTokens` 后重测；这类探针不再判模型 0 分（整轮 budget invalidating >5% 会 invalid）。
+- **为什么结果显示「无效」？** 看页面顶部的「无效原因」与失败分类：`infra`（网关/网络/限流/超时）、`config`（鉴权/额度/配置）、`budget`（max-tokens 无正文）或 `unknown`（未归类）都会让整轮 invalid，而不是模型 0 分。先修复原因，再重新发起完整评测；重跑记录同样受 invalid 约束。
+- **为什么实际请求比原来的 63 多 1 次？** 默认每个目标有 1 个 `preflight` 连通性预检探针/请求；它计入预算、成本与「有效观察」，但不参与任何分数。可用 `preflight:false` 关闭（不建议）。
+- **「继续评测并出分」和「仅重跑诊断」有什么区别？** 前者 `resumeOf` 复用成功探针、只重跑失败/未确定/缺失项并合并成正常带等级的新 run；请求/成本/截断只算新增。后者 `retryOf` 只重跑失败探针子集，永远是 `partial`、不出总分/等级，只适合排查单个失败原因；要修复一次失败评测请用“继续评测并出分”。
 - **如何复跑同一套题？** 固定 `codeSeed`；代码断言与非代码参数化题面都由该种子决定（非代码题未传/传 0 时按种子 0 生成）。
 
 ## 数据与隐私
@@ -154,6 +180,9 @@
 | [docs/SCORING.md](docs/SCORING.md) | 分数规则、能力分天花板、任务适配映射与排名 |
 | [docs/PARAMETERS.md](docs/PARAMETERS.md) | 完整参数表与配置入口 |
 | [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | 安装/卸载、前端源码入口、构建命令、离线测试与 CI |
+| [docs/FAILURE_CLASSIFICATION.md](docs/FAILURE_CLASSIFICATION.md) | P0 统一失败分类、invalid 语义、连通性预检与熔断、字段与回归测试 |
+| [docs/RESUME_AND_RETRY.md](docs/RESUME_AND_RETRY.md) | P0-2 续跑合并（resumeOf）与诊断重跑（retryOf）的规则、增量统计、边界与回归 |
+| [docs/OUTPUT_BUDGET.md](docs/OUTPUT_BUDGET.md) | P0-3 输出预算（security/agent/stop/load）、2 倍预算重试、截断语义与已知边界 |
 | [docs/RUNS.md](docs/RUNS.md) | 历史实测记录（按日期与口径归档，不代表当前基线） |
 | [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md) | 威胁模型：模型输出、上游错误正文、代码沙箱、HTTP 与宿主边界 |
 | [docs/schema.md](docs/schema.md) | Run JSON / target / probe 字段说明（P2 精简 schema） |

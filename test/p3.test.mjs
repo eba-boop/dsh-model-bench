@@ -163,7 +163,7 @@ test('/plan HTTP handler returns estimatedCost for selected routes with pricing'
   assert.equal(status, 200, body);
   const json = JSON.parse(body);
   assert.equal(json.ok, true);
-  assert.equal(json.requests, 5, 'perf with repeats=1, burst=1: 4 prefill + 1 decode');
+  assert.equal(json.requests, 6, 'perf with repeats=1, burst=1: preflight 1 + 4 prefill + 1 decode');
   assert.ok(json.estimatedCost && json.estimatedCost.total > 0, JSON.stringify(json.estimatedCost));
   assert.equal(json.estimatedCost.currency, 'CNY');
   assert.equal(json.estimatedCost.pricedTargets, 1);

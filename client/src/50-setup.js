@@ -118,6 +118,8 @@ __clientDef('setup', () => {
       // codeSeed 为 0 表示每轮随机（后端随机生成并写入 run.options.codeSeed，传正整数可复跑同一套代码断言）。
       h('label', { className: 'dmb-field' }, t('perfMaxTokens'), num('perfMaxTokens', 64, 64, 4096)),
       h('label', { className: 'dmb-field' }, t('capabilityMaxTokens'), num('capabilityMaxTokens', 256, 256, 16384)),
+      h('label', { className: 'dmb-field' }, t('securityMaxTokens'), num('securityMaxTokens', 256, 256, 16384)),
+      h('label', { className: 'dmb-field' }, t('agentMaxTokens'), num('agentMaxTokens', 256, 256, 16384)),
       h('label', { className: 'dmb-field' }, t('parallelTargets'), num('parallelTargets', 1, 1, 3)),
       h('label', { className: 'dmb-field' }, t('codeSeed'), h('input', {
         type: 'number', value: Number.isFinite(Number(options.codeSeed)) && Number(options.codeSeed) > 0 ? Number(options.codeSeed) : 0,

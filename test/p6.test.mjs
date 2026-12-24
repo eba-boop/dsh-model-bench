@@ -108,7 +108,8 @@ test('canary: same-run reference model produces speedRatio (decodeTps / ttftS) o
     assert.equal(run.status, 'done', JSON.stringify(run.issues));
     assert.equal(run.summary.canary.present, true);
     const peer = run.targets.find((t) => t.provider === 'beta');
-    assert.ok(peer.speedRatio && peer.speedRatio.decodeTps > 0 && peer.speedRatio.ttftS >= 0 && peer.speedRatio.ttftS != null, JSON.stringify(peer.speedRatio));
+    // 假模型的首字延迟可以是 0ms：分母为 0 时比值按设计为 null（不制造无穷大/假比率），decode 比值仍必须有效。
+    assert.ok(peer.speedRatio && peer.speedRatio.decodeTps > 0 && (peer.speedRatio.ttftS === null || peer.speedRatio.ttftS >= 0), JSON.stringify(peer.speedRatio));
     assert.ok(run.leaderboard && run.leaderboard.temperature === 0 && run.leaderboard.mirrorChatHash);
   } finally {
     if (prev === undefined) delete process.env.DSH_MODEL_BENCH_ROOT; else process.env.DSH_MODEL_BENCH_ROOT = prev;

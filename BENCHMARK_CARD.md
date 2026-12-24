@@ -17,8 +17,10 @@
 - 成本：每 1M tokens 价格表（`asOf`/`source` 可记录），`costPerSolved = 成本 / 能力通过率`；成本独立成轴，不混入能力分。
 - 画像：能力 / 速度 / 成本效率 / 可靠性四维，权重预设公开于 `lib/profiles.js`（balanced/writing/code/agent/value）并给敏感度。
 - 排名：同轮多目标可选 Bradley-Terry/Elo，bootstrap 95% CI、排名区间与不显著分组；不输出未经校准的单一总冠军。
-- 基础设施错误：429/5xx/超时/断连记 `probe.infra`，不计模型失败；整轮 infra 错误率 >5% 作废。
-- 可靠性：稳定性分剔除 infra 样本；模型侧截断/格式错/拒答才扣稳定性分。
+- 统一失败分类（P0）：只按 `finish`/`code`/HTTP `status`/是否拿到响应分类，不读 `error.message`；`infra`（含真实适配器的 `TRANSPORT`/`ECONNREFUSED`）、`config`、`budget`、`unknown` 都是 invalidating，合计 >5% 或触发熔断即整轮 invalid（不出分、不出等级）；只有 `model` 才是模型能力失败。完整映射与边界见 [docs/FAILURE_CLASSIFICATION.md](docs/FAILURE_CLASSIFICATION.md)。
+- 可靠性：默认每目标先发 1 个 `preflight` 连通性探针/请求（计入预算/成本、不计分）；连续 3 个运行期失败，或有效观察 ≥8 且运行期失败率 ≥25% 触发熔断并停止后续探针；`retryOf` 记录同样受 invalid 约束。稳定性分剔除 invalidating 样本；`max-tokens` 无正文（budget）不再判模型 0 分。
+- 续跑合并（P0-2）：`resumeOf` 按 probe key 复用成功/计划内跳过探针，只重跑失败/未确定/缺失项，合并成完整 run 正常出分/等级/排名；请求数、成本、截断只统计新增请求，保留 `baseRunId/retryAttempts/reusedProbes/newProbes` 溯源。`retryOf` 仅保留为不计分诊断。
+- 输出预算与截断（P0-3）：声明思考档时安全/Agent/stop/load 预算按思考档放大（安全/Agent 默认跟随 `capabilityMaxTokens`，可分别用 `securityMaxTokens`/`agentMaxTokens` 覆盖）；内容型探针空 `max-tokens` 用 2 倍预算重试一次，仍空标 `budget`/`budget-exhausted` 并从计分分母跳过（不再判模型 0 分）；Agent 保留真实 `finish`，稳定性 `truncate` 仍为按设计的 24-token 截断、不重试。
 
 ## 版本与可复现
 - 版本字段：`perfProfile`、`capabilityProfile`、`scoreProfile`、`suiteVersion`、`GRADER_VERSION`、`promptSetHash`、逐题 `graderHash`。

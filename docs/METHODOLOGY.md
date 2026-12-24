@@ -19,15 +19,18 @@
 - “预计 N 次请求” = `plannedRequests(options, meta)` = 计划项 `calls` 之和；
 - “输入 ≈ / 输出上限 ≈ tokens” = `plannedTokenEstimate(options, meta)` = 计划项 `estimate` 之和；`estimate.inputTokens` 按字符粗估（ASCII 约 4 字符/token，非 ASCII 约 1.5 token/字符），`estimate.outputCapTokens` 是各次请求 `maxTokens` 上限之和。两者都不含系统提示、图片 token 与缓存折扣，只用于成本预期，不是计费口径；
 - 执行器 `runTarget()` 只按计划顺序调用各套件的 `run(rt, items)`，`label` / `suite` / `calls` 全部来自计划项，`emit(probe, calls)` 按 `calls` 记账与扣预算。
+- **P0 连通性预检**：`runner.start()` 在每个实际执行的目标跑套件前，先经同一 `ctx.llm` 发 1 个极小请求并落一条 `suite:'preflight'` 探针（`options.preflight !== false` 时默认开启）；它计入请求/预算/成本和 `run.total`，但 `buildPlan` 不包含它，也不参与任何套件分数。`/plan` 的 `probes/requests/tokens` 已为每目标 +1 预检；`plannedProbes/plannedRequests/plannedTokenEstimate` 仍只描述套件探针。完整规则见 [FAILURE_CLASSIFICATION.md](FAILURE_CLASSIFICATION.md)。
+- **P0-2 续跑合并**：`runner.start({resumeOf})` 在不改变计划口径的前提下按 probe key 复用成功/计划内跳过探针，只重跑失败/未确定/缺失探针，合并后按普通 run 计分。合并 run 的 `counts/cost/truncation` 只统计新增请求；`reusedProbes/newProbes/retryAttempts/baseRunId` 记录增量与溯源；`retryOf` 仍为只重跑、不出分的诊断模式。详见 [RESUME_AND_RETRY.md](RESUME_AND_RETRY.md)。
+- **P0-3 输出预算与截断**：声明思考档时安全题用 `securityMaxTokens`（默认跟 `capabilityMaxTokens`）、Agent 每轮用 `agentMaxTokens`、stop 用 `capabilityMaxTokens`、load 按 effort 1024/1536；未声明思考档沿用原预算。内容型探针遇到空 `max-tokens` 会用 2 倍预算重试一次（`callWithBudgetRetry`，attempts/ms/tokens 累加）；仍空归 `budget` / `budget-exhausted`，从能力/安全/稳定性/Agent 分母跳过；稳定性 `truncate` 仍是按设计的 24-token 截断，不重试；性能不参与预算重试。详见 [OUTPUT_BUDGET.md](OUTPUT_BUDGET.md)。
 
 加一个新探针只改对应套件模块的 `plan()` 与 `run()`；加一个新套件只需新建 `lib/suites/<name>.js`（导出 `suite` / `plan` / `run`）并在 `lib/plan.js` 的 `SUITE_ORDER` / `SUITE_RUNNERS` 登记一行即可（`ALL_SUITES` 自动跟随 `SUITE_ORDER`）。以前 `plannedProbes` / `plannedRequests` / `runTarget` 三份流程手工同步的问题不再存在。
 
-**条件探针与 meta**：`stability` 的“未声明档位校验”只有在模型声明了 `efforts` 且存在未声明档位时才进入计划；`meta` 为空（声明未知，如 `/plan` 预览未带 metas）或 `efforts` 为空时计划里没有它。`/plan` 接受 `metas: [{efforts:[...]}]`（页面按所选目标传入），`runTarget` 用目标的 `target.meta` 重算 `target.total` 并让 `run.total` 跟随；因此只要 meta 一致，预览数与实际 `probes.length` 逐项相等（`requests` 可能比实际 `calls` 多 1，仅当视觉探针因附件服务不可用被跳过时）。
+**条件探针与 meta**：`stability` 的“未声明档位校验”只有在模型声明了 `efforts` 且存在未声明档位时才进入计划；`meta` 为空（声明未知，如 `/plan` 预览未带 metas）或 `efforts` 为空时计划里没有它。`/plan` 接受 `metas: [{efforts:[...]}]`（页面按所选目标传入），`runTarget` 用目标的 `target.meta` 重算 `target.total` 并让 `run.total` 跟随；只要 meta 一致，套件探针的预览数与实际 `probes.length - preflight 数` 逐项相等（`requests` 可能比实际 `calls` 多 1，仅当视觉探针因附件服务不可用被跳过时；另每目标 +1 preflight）。
 
 ## 非预期截断统计（第九轮）
 
 - `truncationStats(probes)` 统计 `finish === 'max-tokens'` 的探针：排除按设计必须触发 `max-tokens` 的稳定性 `truncate` 探针，也排除 `skipped` 探针；输出 `{ checked, truncated, rate, labels }`。
-- 每个 target 在 worker 结束时写入 `target.truncation`；`summarizeRun` 再把各目标汇总成 `run.summary.truncation = { checked, truncated, rate, affected: [...] }`（重跑分支也带）。历史摘要 `toSummary` 保留 `target.truncation`，Markdown / HTML 报告的「关键指标」增加「非预期截断（max-tokens）」一行，页面在 `truncated > 0` 时显示黄色提示条，`model_bench` 工具输出也带截断提示。
+- 每个 target 在 worker 结束时写入 `target.truncation`；`summarizeRun` 再把各目标汇总成 `run.summary.truncation = { checked, truncated, rate, affected: [...] }`（重跑分支也带）。`truncationStats` 排除按设计的 truncate 探针、preflight 与续跑复用的 `reused` 探针（P0-2：只统计新增请求）。历史摘要 `toSummary` 保留 `target.truncation`，Markdown / HTML 报告的「关键指标」增加「非预期截断（max-tokens）」一行，页面在 `truncated > 0` 时显示黄色提示条，`model_bench` 工具输出也带截断提示。
 - 当前输出预算仍是静态的 `caseMaxTokens`（`max(用例 maxTokens, capabilityMaxTokens)`，hard 题各自显式配置了 300–800 预算），没有会随观测结果自动收紧的 `budgetLearned` 层；若出现非预期截断，先提高页面「能力题输出上限」重新评测，再根据提示定位具体探针。
 
 ## 代码能力测试（`lib/code-cases.js`）

@@ -159,10 +159,12 @@ export function apply(ctx, config) {
       for (let i = 0; i < count.length; i += 1) {
         const meta = count[i];
         const plan = buildPlan(options, meta);
-        let planInput = 0, planOutput = 0;
+        // P0：每个目标开始前有一个连通性预检探针（1 次极小请求），属于真实请求预算与探针进度，必须计入预估。
+        const preflight = options.preflight !== false ? 1 : 0;
+        let planInput = preflight ? 12 : 0, planOutput = preflight ? 16 : 0;
         for (const item of plan) { planInput += item.estimate?.inputTokens ?? 0; planOutput += item.estimate?.outputCapTokens ?? 0; }
-        totalProbes += plan.length;
-        totalRequests += plan.reduce((sum, item) => sum + item.calls, 0);
+        totalProbes += plan.length + preflight;
+        totalRequests += plan.reduce((sum, item) => sum + item.calls, 0) + preflight;
         const route = routes?.[i] ?? null;
         const hist = route ? historyUsageFor(route) : null;
         if (hist) historyTargets += 1;
