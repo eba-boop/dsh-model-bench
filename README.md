@@ -52,6 +52,13 @@
 - **速度缺失会明确标注**：`partial-axes` 列出缺少的维度（通常为速度），提示“综合分 / 等级不完整：缺少 速度；当前按已有维度归一，不能当作完整三维综合”。`trusted` 仅在三维完整且无运行期/预算失败时成立；纯模型答错（model）不降低可信度。
 - 历史列表在状态后显示可信度简称（可信 / 有保留 / 不可信 / 诊断 / 未完成）；旧记录按当前分类器只读重算 failureSummary，旧 D 分会被判为不可信并遮罩。规则与字段见 [docs/RESULT_TRUST.md](docs/RESULT_TRUST.md)。
 
+### 真实宿主适配器集成测试（P0-5）
+
+- **不再只测 fake-llm**：新增 [test/real-adapter-integration.test.mjs](test/real-adapter-integration.test.mjs)，由本地 OpenAI-compatible SSE mock server 充当上游，真实加载 `@deepseek-ai/dsh-llm-pi-ai@0.3.0-rc.5` 的 `PiAiAdapter` / `@earendil-works/pi-ai`，经 `ctx.llm` 包装走插件 `route() → callOnce() → 分类/预算/续跑` 全链路。
+- 覆盖 7 个场景：启动 ECONNREFUSED（preflight infra → invalid 无 grade）；运行中断连（连续 3 个运行期失败 → 熔断并保存现场，剩余探针不再执行）；401/403/404（config/unknown → invalid、无能力分）；timeout（TIMEOUT/infra、无能力分）；思考模型只回 `reasoning_content` + `finish_reason=length`（security 2048→4096 重试后仍空 → budget、不判 0 分）；断连恢复（`resumeOf` 复用 3 个成功探针、只重跑 cancel + 新 preflight → 合并出 grade）；`hostVersion` 从环境/安装包/Electron resources 读取。
+- **CI 发布门禁**：`pnpm run verify` 的 `node --test` 自动包含这 7 项；`pnpm install --frozen-lockfile` 安装 devDeps（`@deepseek-ai/dsh-llm`、`@deepseek-ai/dsh-llm-pi-ai` 与 `esbuild` 夹具），测试仅在 localhost 访问 mock SSE，**无外部网络、无密钥、不调用付费模型**；插件运行时仍零依赖。真实付费模型 smoke 保持手动/夜间可选，不进入自动门禁。
+- **hostVersion 修复**：`lib/host.js` 的 `installedHostVersion()` 现在按 `DSH_VERSION`/`DSH_HOST_VERSION` → `DSH_INSTALL_DIR/package.json` → Electron `resourcesPath/app.asar/...` → `execPath` 同目录 `resources/...` 顺序读取；新 run 记录真实宿主版本（live 实测 `0.3.0-rc.5`，验证 run 已清理），旧记录保持 `unknown` 不改写。完整设计与断言见 [docs/REAL_ADAPTER_TESTS.md](docs/REAL_ADAPTER_TESTS.md)。
+
 ## 使用流程
 
 1. 打开左侧栏 **评测**，点 **刷新目录** 读取当前 `listProviders()` / `listModels()` 结果，勾选要测的模型。
@@ -95,7 +102,7 @@
 ### 宿主自检（P2）
 
 - `lib/host.js` 统一封装 `llm / webServer / configEditor / attachments / tools / chatTemplate` 探测，缺失服务返回 `null`；`GET /plugins/model-bench/api/doctor` 返回插件/宿主版本、能力探测与启动自检时间。
-- `run.pluginVersion` / `run.hostVersion` / `run.hostInfo` / `run.methodologyVersion` 写入运行记录，便于排查宿主升级后的兼容性。
+- `run.pluginVersion` / `run.hostVersion` / `run.hostInfo` / `run.methodologyVersion` 写入运行记录，便于排查宿主升级后的兼容性；`hostVersion` 自 P0-5 起从运行中 DSH 安装包读取（旧记录仍可能是 `unknown`）。
 - `mirrorChat`（默认关闭）：宿主提供会话模板接口时在请求前加 system 模板；拿不到时降级为当前探针 prompt，并在 `issues` 明确提示。
 
 ## 分数怎么读
@@ -158,6 +165,8 @@
 - **为什么结果显示「无效」？** 看页面顶部的可信度面板与失败分类：`infra`（网关/网络/限流/超时）、`config`（鉴权/额度/配置）、`budget`（max-tokens 无正文）或 `unknown`（未归类）都会让整轮 invalid，而不是模型 0 分；分数会被遮罩为 `—`。先按提示检查网关/模型/配置，再点「继续评测并出分」。
 - **为什么显示「结果可用，但有保留」？** 常见原因：速度维缺失（`partial-axes`，综合分/等级不含速度）、少量预算截断或运行期错误低于阈值、部分目标未完成、等级待定（CI 跨阈值）、无 A–D 等级（只跑了部分套件）或探索模式。分数仍可参考，但面板会逐条列出限制；三维完整且无这些保留项才是“可信（完整）”。
 - **旧记录为什么从 D 变成“不可信”？** 旧版把网关连接失败误判为模型失败；P0-4 会对缺 failureSummary 的旧记录按当前分类器只读重算，结果页用可信度面板遮罩旧 D/0 分。原始 run 文件不被改写；可打开原始运行点「继续评测并出分」修复成绩。
+- **`hostVersion` 为什么以前总是 `unknown`、现在是什么？** 旧 `lib/host.js` 只读 `DSH_VERSION`/`DSH_HOST_VERSION`，而 Desktop/CLI 启动不设置这两个变量；P0-5 改为依次读取 `DSH_INSTALL_DIR/package.json`、Electron `resourcesPath/app.asar/...` 与 `execPath` 同目录 `resources` 下的 DSH 安装包（`@deepseek-ai/dsh` 或 `@deepseek-ai/dsh-app-boot`），新 run 会记录 `0.3.0-rc.5` 这类真实版本；无法确认时仍安全回退 `unknown`。旧 run 的 `unknown` 不会被改写。
+- **为什么开发依赖突然多了 DSH 适配器包？** 为了跑 P0-5 真实宿主集成测试：`@deepseek-ai/dsh-llm` 与 `@deepseek-ai/dsh-llm-pi-ai` 只是 `devDependencies`，供本地 mock SSE 测试加载真实 `PiAiAdapter`；插件发布后运行时仍是零依赖，不会让用户安装它们。
 - **为什么实际请求比原来的 63 多 1 次？** 默认每个目标有 1 个 `preflight` 连通性预检探针/请求；它计入预算、成本与「有效观察」，但不参与任何分数。可用 `preflight:false` 关闭（不建议）。
 - **「继续评测并出分」和「仅重跑诊断」有什么区别？** 前者 `resumeOf` 复用成功探针、只重跑失败/未确定/缺失项并合并成正常带等级的新 run；请求/成本/截断只算新增。后者 `retryOf` 只重跑失败探针子集，永远是 `partial`、不出总分/等级，只适合排查单个失败原因；要修复一次失败评测请用“继续评测并出分”。
 - **如何复跑同一套题？** 固定 `codeSeed`；代码断言与非代码参数化题面都由该种子决定（非代码题未传/传 0 时按种子 0 生成）。
@@ -193,6 +202,7 @@
 | [docs/RESUME_AND_RETRY.md](docs/RESUME_AND_RETRY.md) | P0-2 续跑合并（resumeOf）与诊断重跑（retryOf）的规则、增量统计、边界与回归 |
 | [docs/OUTPUT_BUDGET.md](docs/OUTPUT_BUDGET.md) | P0-3 输出预算（security/agent/stop/load）、2 倍预算重试、截断语义与已知边界 |
 | [docs/RESULT_TRUST.md](docs/RESULT_TRUST.md) | P0-4 结果可信度五态、reasons/basis、分数遮罩、历史徽标、旧记录重算与回归 |
+| [docs/REAL_ADAPTER_TESTS.md](docs/REAL_ADAPTER_TESTS.md) | P0-5 真实 `llm-pi-ai` 适配器 + 本地 mock SSE 集成测试：拓扑、7 个场景断言、CI 门禁、hostVersion 修复与边界 |
 | [docs/RUNS.md](docs/RUNS.md) | 历史实测记录（按日期与口径归档，不代表当前基线） |
 | [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md) | 威胁模型：模型输出、上游错误正文、代码沙箱、HTTP 与宿主边界 |
 | [docs/schema.md](docs/schema.md) | Run JSON / target / probe 字段说明（P2 精简 schema） |

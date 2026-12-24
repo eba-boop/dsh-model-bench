@@ -12,8 +12,8 @@
 
 - 安装：`plugin_manager install_bundle` 目标为本地目录 `Z:\AI修复插件\dsh-model-bench`（或 插件 → 添加插件 → 选择本地目录）。安装记录在 profile 的 `package.json`，以符号链接方式指向本目录，改源码后由宿主重载。
 - 卸载：在插件页停用/移除本 bundle；数据目录 `<DSH_HOME>/model-bench` 会保留，可手动删除。
-- 宿主版本要求 `engines.dsh: >=0.3.0-rc.4 <0.4.0`（当前运行 0.3.0-rc.4）；插件版本 `0.2.0`。
-- 运行时零依赖；`devDependencies` 只有 `eslint`、`typescript`，仅用于本地/CI 门禁，不随插件发布。
+- 宿主版本要求 `engines.dsh: >=0.3.0-rc.4 <0.4.0`（当前运行 0.3.0-rc.5）；插件版本 `0.2.0`。
+- 运行时零依赖；`devDependencies` 为 `eslint`、`typescript`、`esbuild` 及 P0-5 集成测试用的 `@deepseek-ai/dsh-llm` / `@deepseek-ai/dsh-llm-pi-ai`（0.3.0-rc.5），仅用于本地/CI 门禁，不随插件发布。
 
 ## P1 质量门禁（本地与 CI 同一入口）
 
@@ -50,8 +50,11 @@ pnpm run verify        # syntax check + build check + lint + typecheck + node --
   - `test/sandbox-worker.test.mjs`：worker 线程超时/事件循环不被阻塞、微任务炸弹、堆内存炸弹、宿主对象不可见、守卫负例。
   - `test/snapshot.test.mjs` + `test/fixtures/golden-run.*`：固定 run 的 Markdown / HTML / CSV 报告 golden 快照。
   - `test/p2.test.mjs`：预设（quick/standard/deep + 显式参数覆盖）、pricing / 费用估算 / `maxCost` 硬闸、`load` 与 `agent` 可选套件、`lib/host.js` 适配层与 doctor 探测、方法论版本字段。
+  - `test/trust.test.mjs`：P0-4 可信度五态、reasons/basis、旧记录重算、索引升级。
+  - `test/real-adapter-integration.test.mjs`：**P0-5 真实 `llm-pi-ai` 适配器 + 本地 OpenAI-compatible SSE mock server** 的 7 项集成（ECONNREFUSED、断连熔断、401/403/404、timeout、reasoning-only empty budget、断连恢复合并出 grade、hostVersion 读取）。不 mock `ctx.llm`；数据只在 localhost 与 mock SSE 交换。
   - 既有 `*.test.mjs`（insights / report / fit / round8 / round9 / case-banks / analysis / p0）保持原断言并在 `node --test` 下运行。
-- 所有测试离线：不调用真实模型、不需要密钥、不写真实 profile；测试使用 `DSH_MODEL_BENCH_ROOT` 或纯函数夹具。
+- 所有测试离线：不调用真实付费模型、不需要密钥、不访问外部网络、不写真实 profile；测试使用 `DSH_MODEL_BENCH_ROOT` 或纯函数夹具。P0-5 的“真实”指真实加载 DSH 适配器与 pi-ai 协议实现，上游是本地 mock SSE，不是真实网关。
+- 单独运行真实适配器集成：`node --test test/real-adapter-integration.test.mjs`（约 7 秒，其中 timeout 场景固定等待 5 秒）。`pnpm install` 需允许 `protobufjs` postinstall（已写入 `pnpm-workspace.yaml` 的 `allowBuilds`）。
 
 ## 判分与沙箱约定（P1）
 
@@ -61,6 +64,7 @@ pnpm run verify        # syntax check + build check + lint + typecheck + node --
 
 ## 持续集成（GitHub Actions）
 
-- 工作流模板在 `ci/test.yml`（与 `.github/workflows/test.yml` 保持一致）：`actions/checkout` → `pnpm/action-setup@v4`（11.28.5）→ `actions/setup-node@v4`（Node 22）→ `pnpm install --frozen-lockfile` → `pnpm run verify`（内部包含语法检查、client 构建检查、ESLint、tsc --checkJs、`node --test` 全部离线测试）。
+- 工作流模板在 `ci/test.yml`（与 `.github/workflows/test.yml` 保持一致）：`actions/checkout` → `pnpm/action-setup@v4`（11.28.5）→ `actions/setup-node@v4`（Node 22）→ `pnpm install --frozen-lockfile` → `pnpm run verify`（内部包含语法检查、client 构建检查、ESLint、tsc --checkJs、`node --test` 全部离线测试，**自动包含 P0-5 真实 `llm-pi-ai` 适配器 + 本地 mock SSE 的 7 项发布门禁**；不需要额外 workflow 步骤）。`hostVersion` 已实测（Desktop resources 回退）为 0.3.0-rc.5。
+- 真实付费模型 smoke 不进入自动 CI（避免费用/凭据/外部网络抖动）；需要时手动在已配置模型的 DSH GUI 里小预算运行，或用 `model_bench action=run` 限定 `suites`/`budgetRequests`。详见 [REAL_ADAPTER_TESTS.md](REAL_ADAPTER_TESTS.md)。
 - 修改 CI 请改 `ci/test.yml` 再运行 `node ci/install-workflow.mjs` 同步到 `.github/workflows/test.yml`，或直接编辑后者（两者需保持一致）。
 - 实测记录与历史口径说明在 [CHANGELOG.md](../CHANGELOG.md)、[docs/RUNS.md](RUNS.md)；评分公式见 [docs/SCORING.md](SCORING.md)。

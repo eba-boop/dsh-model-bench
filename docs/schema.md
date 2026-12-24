@@ -18,7 +18,7 @@
 | `perfProfile` / `capabilityProfile` / `scoreProfile` | string | 口径版本（当前 `2026-12-v3` / `2026-12-cap-v6` / `2026-12-score-v3`） |
 | `methodologyVersion` | string | `perfProfile/capabilityProfile/scoreProfile` 合并版本 |
 | `weightMode` | string | `fixed`（默认固定权重）或 `adaptive`（开启 saturationWeights） |
-| `pluginVersion` / `hostVersion` | string\|null | 插件与宿主版本（启动自检带入） |
+| `pluginVersion` / `hostVersion` | string\|null | 插件与宿主版本（启动自检带入）；P0-5 起 `hostVersion` 从 env / `DSH_INSTALL_DIR/package.json` / Electron `resourcesPath`、`execPath` 下的 DSH 安装包读取（live 实测 0.3.0-rc.5），旧记录可能仍为 `unknown` |
 | `hostInfo` | object\|null | 启动能力探测快照（llm/webServer/configEditor/attachments/tools/chatTemplate） |
 | `cost` | object\|null | 实际成本：`{currency, mixedCurrency, total, byTarget[], bySuite{}}`；未配置价格为 null |
 | `counts` | object | `{calls, tokensIn, cacheReadTokens, cacheWriteTokens, tokensOut}`；本轮新增请求（续跑合并的 reused 探针不计入） |

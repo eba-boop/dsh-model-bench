@@ -22,6 +22,7 @@
 - 续跑合并（P0-2）：`resumeOf` 按 probe key 复用成功/计划内跳过探针，只重跑失败/未确定/缺失项，合并成完整 run 正常出分/等级/排名；请求数、成本、截断只统计新增请求，保留 `baseRunId/retryAttempts/reusedProbes/newProbes` 溯源。`retryOf` 仅保留为不计分诊断。
 - 输出预算与截断（P0-3）：声明思考档时安全/Agent/stop/load 预算按思考档放大（安全/Agent 默认跟随 `capabilityMaxTokens`，可分别用 `securityMaxTokens`/`agentMaxTokens` 覆盖）；内容型探针空 `max-tokens` 用 2 倍预算重试一次，仍空标 `budget`/`budget-exhausted` 并从计分分母跳过（不再判模型 0 分）；Agent 保留真实 `finish`，稳定性 `truncate` 仍为按设计的 24-token 截断、不重试。
 - 结果可信度（P0-4）：结果页顶部 TrustPanel 直接给出 `trusted / partial / invalid / diagnostic / incomplete` 五态与结构化原因；invalid/diagnostic/incomplete 遮罩等级与分数列（不显示旧 D/0 分），invalid 引导检查后「继续评测并出分」，诊断记录明确不计总分；速度等维度缺失用 `partial-axes` 明确标“综合分/等级不完整（缺少 速度…）”；旧记录按当前分类器只读重算并回填 `trust`，历史列表显示可信度徽标。
+- 真实适配器集成测试（P0-5）：`test/real-adapter-integration.test.mjs` 用本地 OpenAI-compatible SSE mock server 作为上游，真实加载 `@deepseek-ai/dsh-llm-pi-ai@0.3.0-rc.5` + `@earendil-works/pi-ai`，经 `ctx.llm` 包装跑插件 `route → callOnce → 分类/预算/续跑`；7 项覆盖 ECONNREFUSED、断连熔断并保存现场、401/403/404、timeout、reasoning-only 空正文 budget（不判 0）、断连恢复 `resumeOf` 合并出 grade、hostVersion 从 env/DSH_INSTALL_DIR/Electron resources 读取（live 实测 0.3.0-rc.5）。`pnpm run verify` 自动包含，CI 发布门禁；无外部网络/密钥/付费模型。
 
 ## 版本与可复现
 - 版本字段：`perfProfile`、`capabilityProfile`、`scoreProfile`、`suiteVersion`、`GRADER_VERSION`、`promptSetHash`、逐题 `graderHash`。

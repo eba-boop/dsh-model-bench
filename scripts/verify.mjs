@@ -5,8 +5,8 @@
  *   2) client 构建产物一致性检查
  *   3) ESLint（生产源码启用 no-unused-vars）
  *   4) tsc --allowJs --checkJs --noEmit（核心 lib 模块最小类型门禁）
- *   5) node --test 全量离线测试（含 report snapshot / grader fixtures / worker sandbox）
- * 依赖仅 devDependencies（eslint、typescript），插件运行时仍零依赖。
+ *   5) node --test 全量离线测试（含 report snapshot / grader fixtures / worker sandbox / P0-5 真实 llm-pi-ai 适配器 + 本地 mock SSE）
+ * 依赖仅 devDependencies（eslint、typescript、esbuild 与 P0-5 适配器测试用的 dsh-llm / dsh-llm-pi-ai），插件运行时仍零依赖。
  */
 import { existsSync, readdirSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
@@ -74,7 +74,7 @@ if (!existsSync(eslintBin) || !existsSync(tscBin)) {
 run('eslint', [eslintBin, 'index.js', 'lib', 'scripts', 'test', 'client/src']);
 run('typecheck (tsc --checkJs)', [tscBin, '-p', 'tsconfig.json']);
 
-// 4) node:test（包含 legacy smoke/regressions 包装、grader fixtures、snapshot、worker sandbox）
+// 4) node:test（包含 legacy smoke/regressions 包装、grader fixtures、snapshot、worker sandbox、真实 llm-pi-ai 适配器 + 本地 mock SSE）
 run('node --test', ['scripts/run-tests.mjs']);
 
 console.log(failed ? '\nverify: FAILED' : '\nverify: OK');

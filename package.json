@@ -59,6 +59,8 @@
     "analyze-items": "node scripts/analyze-items.mjs"
   },
   "devDependencies": {
+    "@deepseek-ai/dsh-llm": "0.3.0-rc.5",
+    "@deepseek-ai/dsh-llm-pi-ai": "0.3.0-rc.5",
     "esbuild": "^0.28.2",
     "eslint": "^10.17.0",
     "typescript": "^7.1.2"

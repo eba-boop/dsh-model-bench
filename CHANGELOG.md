@@ -2,6 +2,15 @@
 
 针对评审意见做的修复与收紧，原有前后端功能保持不变。当前口径版本（2026-12-23 P2 收尾）：`perfProfile = 2026-12-v3`（v3 起 prefill 新增中文 ZH 档、prefill 与暗号文档同源；v2 历史自动排除出速度池）、`capabilityProfile = 2026-12-cap-v6`、`scoreProfile = 2026-12-score-v3`。
 
+## 第二十五轮：P0-5 真实宿主适配器集成测试（2026-12-24）
+
+- **新增真实适配器链路**（`test/real-adapter-integration.test.mjs` + `test/helpers/dsh-real-adapter.mjs` + `test/helpers/mock-openai-server.mjs`）：本地 OpenAI-compatible SSE mock server 作为上游，真实加载 `@deepseek-ai/dsh-llm-pi-ai@0.3.0-rc.5` 的 `PiAiAdapter` / `@earendil-works/pi-ai`，通过包装后的 `ctx.llm` 走插件 `route() → callOnce() → 分类/预算/续跑` 全链路；不再只靠 fake-llm。`resolveProfiles` 未从包根导出，夹具用已安装 `esbuild` 临时 bundle `src/config.ts`，导入后立即删除临时文件。
+- **7 项集成场景**：① 启动 ECONNREFUSED → preflight `infra/transport` → invalid、无 grade、无能力分、只 1 次请求；② 运行中断连（preflight 后连续 3 个真实请求失败）→ `circuitBreaker.tripped`、剩余 effort 探针停止、现场（circuitBreaker+probes）落盘；③ 401/403→config、404→unknown，invalid、无能力分；④ 请求挂起 → 插件 `timeout=5000` → `TIMEOUT/infra`、invalid、无能力分；⑤ 思考模型只回 `reasoning_content` + `finish_reason=length`（空正文）→ security 2048→4096 重试仍空 → 6 题 `budget`/`budget-exhausted`、`security.cases=0`/score null 而非 0 分、`byClass.budget=6, model=0`、calls=13；⑥ 断连后恢复 → `resumeOf` 复用 3 探针、只重跑 cancel + 新 preflight（新增 2 calls）→ 合并 `done` 且出 grade；⑦ `hostVersion`。
+- **`hostVersion` 修复**（`lib/host.js`）：新增 `installedHostVersion(env, runtime)`：`DSH_VERSION`/`DSH_HOST_VERSION` 优先，其次读取 `DSH_INSTALL_DIR/package.json`，再回退 Electron `process.resourcesPath/app.asar/dsh/node_modules/@deepseek-ai/{dsh,dsh-app-boot}/package.json` 与 `process.execPath` 同目录 `resources/...`（均为 `@deepseek-ai/dsh` / `dsh-app-boot` 时取 version），都不可读则 `unknown`。**实测发现** Desktop 插件进程 env 不一定带 `DSH_INSTALL_DIR`，加入 resources 回退后 live 一个新 run 的 `hostVersion` 与 `hostInfo.hostVersion` 均为 `0.3.0-rc.5`（验证 run 已清理，历史未变）。`probeHost` 使用它；旧 run 记录中的 `unknown` 不改写。
+- **依赖与 CI**：`devDependencies` 增加 `@deepseek-ai/dsh-llm@0.3.0-rc.5`、`@deepseek-ai/dsh-llm-pi-ai@0.3.0-rc.5`；`pnpm-workspace.yaml` 的 `allowBuilds` 增加 `protobufjs: true`，`pnpm install --frozen-lockfile` 退出 0。`scripts/run-tests.mjs` 自动包含本测试，因此 `pnpm run verify`（CI 发布门禁）直接执行；仅 localhost mock SSE，无外部网络/密钥/付费模型，插件运行时仍零依赖。真实付费 smoke 保持手动/夜间可选，不自动定时。
+- **测试**：`test/real-adapter-integration.test.mjs` 7 项全过（约 7.2s），hostVersion 测试覆盖 env/resourcesPath/execPath 回退；`node scripts/verify.mjs` 通过：语法、client build check（113634 bytes）、ESLint、tsc、node --test **162 项全过**（原 155 + 7）。
+- **文档**：新增 [docs/REAL_ADAPTER_TESTS.md](docs/REAL_ADAPTER_TESTS.md)，更新 README、DEVELOPMENT、METHODOLOGY、schema、BENCHMARK_CARD、ci/test.yml 与 `.github/workflows/test.yml` 注释。
+
 ## 第二十四轮：P0-4 结果页直接告诉用户“这次能不能信”（2026-12-24）
 
 - **新增 `lib/trust.js`**：`assessTrust(run)` 生成 `run.trust`（五态 `trusted/partial/invalid/diagnostic/incomplete`、`usable`、`diagnostic`、`provenance`、结构化 `reasons[]`、`basis{axes,missing,complete,hasOverall,...}`、`failureSummary`、`invalidReason?`）。invalid 优先于 diagnostic/incomplete；纯 `model` 失败不降低可信度；旧记录（无 failureSummary）按当前分类器从 probes 只读重算；旧 status=done+grade=D 的掉线 run 会被判 invalid 而非可信。

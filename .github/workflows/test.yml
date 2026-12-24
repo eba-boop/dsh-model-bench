@@ -1,6 +1,8 @@
-# Offline CI template (source of truth: ci/test.yml -> installed to .github/workflows/test.yml by ci/install-workflow.ps1).
-# P1 gate: syntax check + generated client check + ESLint + tsc --checkJs + node --test (fake LLM, no network, no secrets).
-# It never calls a real model: test/fake-llm.mjs stands in for ctx.llm and tests write only to a temporary DSH_MODEL_BENCH_ROOT.
+# Offline CI template (source of truth: ci/test.yml -> installed to .github/workflows/test.yml by ci/install-workflow.mjs).
+# Release gate: syntax check + generated client check + ESLint + tsc --checkJs + node --test.
+# Tests never call a real paid model or external network: test/fake-llm.mjs covers broad suite logic, while
+# test/real-adapter-integration.test.mjs drives the real @deepseek-ai/dsh-llm-pi-ai@0.3.0-rc.5 adapter against a
+# local OpenAI-compatible SSE mock server (localhost only; no secrets). Real paid-model smoke stays manual/nightly.
 name: test
 
 on:
@@ -28,7 +30,7 @@ jobs:
           node-version: 22
           cache: pnpm
 
-      # 插件运行时零依赖；devDependencies 仅用于 ESLint 与 tsc 门禁，不随插件发布。
+      # 插件运行时零依赖；devDependencies 仅用于 lint/tsc、真实适配器集成测试（dsh-llm / dsh-llm-pi-ai + esbuild 夹具），不随插件发布。
       - name: Install dev dependencies
         run: pnpm install --frozen-lockfile
 
