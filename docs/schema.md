@@ -26,6 +26,7 @@
 | `failureSummary` | object | P0 统一失败分类汇总：`{checked, invalidating, byClass{none,model,infra,config,budget,unknown,skipped}, rate, threshold, invalid}`；镜像到 `summary.failureSummary` |
 | `invalidReason` | string | 无效原因（infra/config/budget/unknown 率、熔断、能力覆盖率等）；`summary.invalidReason` 同步 |
 | `circuitBreaker` | object | 熔断快照：`{tripped, reason, trippedAt, targetKey, probeLabel, probeSeq, consecutive, checked, invalidating, consecutiveThreshold, minChecked, rateThreshold}`；镜像到 `summary.circuitBreaker` |
+| `trust` | object | P0-4 结果可信度：`{state: trusted|partial|invalid|diagnostic|incomplete, usable, diagnostic, provenance: direct|merged|diagnostic, reasons[{code,...}], basis{axes,missing,complete,hasOverall,scoredTargets,totalTargets}, failureSummary{...}, invalidReason?, baseRunId?}`；镜像到 `summary.trust` 与 `toSummary` 索引（`row.trust`）；旧记录缺省时由 `publicRun`/`upgradeIndex` 用当前分类器只读重算 |
 | `infra` | object | 兼容旧读取方：`{errors, checked, rate, threshold, invalid, byClass}`；`errors` 现在等于 invalidating 总数 |
 | `saturation` / `advanced` | object | 饱和分析与进阶分析缓存 |
 | `issues` | string[] | 运行级问题（预算/费用耗尽、分析初始化失败等） |

@@ -45,6 +45,13 @@
 - Agent 保留最后一次调用的真实 `finish`，不会用 `finalOk` 把 `max-tokens` 掩盖成 `stop`；稳定性 `truncate` 探针仍是按设计的 24-token 截断，不重试、不标 budget；性能套件不做预算重试。
 - 完整预算表、重试与截断规则见 [docs/OUTPUT_BUDGET.md](docs/OUTPUT_BUDGET.md)。
 
+### 结果页可信度（P0-4）
+
+- 结果页顶部固定有 **可信度面板**，直接给出五态：**本次结果可信（完整）** / **结果可用，但有保留** / **本次结果不可信（无效）** / **诊断记录，不计总分** / **运行未完成**；并列出结构化原因（如“基础设施错误：51/70 个探针失败”“综合分 / 等级不完整：缺少 速度”“N 个探针因预算截断跳过”）。
+- **不可用状态（invalid / diagnostic / incomplete）会遮罩分数**：结果表的等级、综合、能力、Hard、速度、稳定性列显示 `—`，不会再把旧 D/0 分当模型等级；详情头部/概览分数、能力分组、profiles、漂移/比较/适配/分析面板也会隐藏（原始探针仍可展开查看）。invalid 时面板提示检查网关/模型/配置后点「继续评测并出分」；诊断记录提示回到原始运行。
+- **速度缺失会明确标注**：`partial-axes` 列出缺少的维度（通常为速度），提示“综合分 / 等级不完整：缺少 速度；当前按已有维度归一，不能当作完整三维综合”。`trusted` 仅在三维完整且无运行期/预算失败时成立；纯模型答错（model）不降低可信度。
+- 历史列表在状态后显示可信度简称（可信 / 有保留 / 不可信 / 诊断 / 未完成）；旧记录按当前分类器只读重算 failureSummary，旧 D 分会被判为不可信并遮罩。规则与字段见 [docs/RESULT_TRUST.md](docs/RESULT_TRUST.md)。
+
 ## 使用流程
 
 1. 打开左侧栏 **评测**，点 **刷新目录** 读取当前 `listProviders()` / `listModels()` 结果，勾选要测的模型。
@@ -148,7 +155,9 @@
 - **为什么能力分没满？** 先看目标详情里的失败/未满分探针与判分说明；代码题会运行沙箱断言，工具题需要正确调用工具，严格格式题要求行数与内容同时满足。
 - **为什么截断提示出现？** 有探针因输出上限 `max-tokens` 提前结束；可提高 `capabilityMaxTokens` 后重新评测，并查看具体探针。
 - **为什么高思考档的安全题/Agent 会空正文或报 `budget-exhausted`？** P0-3 已把安全/Agent/stop/load 的预算按思考档放大，并对空 `max-tokens` 自动 2 倍预算重试一次。仍为空说明上限仍不够：提高 `securityMaxTokens` / `agentMaxTokens` / `capabilityMaxTokens` 后重测；这类探针不再判模型 0 分（整轮 budget invalidating >5% 会 invalid）。
-- **为什么结果显示「无效」？** 看页面顶部的「无效原因」与失败分类：`infra`（网关/网络/限流/超时）、`config`（鉴权/额度/配置）、`budget`（max-tokens 无正文）或 `unknown`（未归类）都会让整轮 invalid，而不是模型 0 分。先修复原因，再重新发起完整评测；重跑记录同样受 invalid 约束。
+- **为什么结果显示「无效」？** 看页面顶部的可信度面板与失败分类：`infra`（网关/网络/限流/超时）、`config`（鉴权/额度/配置）、`budget`（max-tokens 无正文）或 `unknown`（未归类）都会让整轮 invalid，而不是模型 0 分；分数会被遮罩为 `—`。先按提示检查网关/模型/配置，再点「继续评测并出分」。
+- **为什么显示「结果可用，但有保留」？** 常见原因：速度维缺失（`partial-axes`，综合分/等级不含速度）、少量预算截断或运行期错误低于阈值、部分目标未完成、等级待定（CI 跨阈值）、无 A–D 等级（只跑了部分套件）或探索模式。分数仍可参考，但面板会逐条列出限制；三维完整且无这些保留项才是“可信（完整）”。
+- **旧记录为什么从 D 变成“不可信”？** 旧版把网关连接失败误判为模型失败；P0-4 会对缺 failureSummary 的旧记录按当前分类器只读重算，结果页用可信度面板遮罩旧 D/0 分。原始 run 文件不被改写；可打开原始运行点「继续评测并出分」修复成绩。
 - **为什么实际请求比原来的 63 多 1 次？** 默认每个目标有 1 个 `preflight` 连通性预检探针/请求；它计入预算、成本与「有效观察」，但不参与任何分数。可用 `preflight:false` 关闭（不建议）。
 - **「继续评测并出分」和「仅重跑诊断」有什么区别？** 前者 `resumeOf` 复用成功探针、只重跑失败/未确定/缺失项并合并成正常带等级的新 run；请求/成本/截断只算新增。后者 `retryOf` 只重跑失败探针子集，永远是 `partial`、不出总分/等级，只适合排查单个失败原因；要修复一次失败评测请用“继续评测并出分”。
 - **如何复跑同一套题？** 固定 `codeSeed`；代码断言与非代码参数化题面都由该种子决定（非代码题未传/传 0 时按种子 0 生成）。
@@ -183,6 +192,7 @@
 | [docs/FAILURE_CLASSIFICATION.md](docs/FAILURE_CLASSIFICATION.md) | P0 统一失败分类、invalid 语义、连通性预检与熔断、字段与回归测试 |
 | [docs/RESUME_AND_RETRY.md](docs/RESUME_AND_RETRY.md) | P0-2 续跑合并（resumeOf）与诊断重跑（retryOf）的规则、增量统计、边界与回归 |
 | [docs/OUTPUT_BUDGET.md](docs/OUTPUT_BUDGET.md) | P0-3 输出预算（security/agent/stop/load）、2 倍预算重试、截断语义与已知边界 |
+| [docs/RESULT_TRUST.md](docs/RESULT_TRUST.md) | P0-4 结果可信度五态、reasons/basis、分数遮罩、历史徽标、旧记录重算与回归 |
 | [docs/RUNS.md](docs/RUNS.md) | 历史实测记录（按日期与口径归档，不代表当前基线） |
 | [docs/THREAT_MODEL.md](docs/THREAT_MODEL.md) | 威胁模型：模型输出、上游错误正文、代码沙箱、HTTP 与宿主边界 |
 | [docs/schema.md](docs/schema.md) | Run JSON / target / probe 字段说明（P2 精简 schema） |

@@ -3,7 +3,7 @@ const { fmtScore, fmtTime } = __clientUse('format');
 const { BenchGlyph, ExportLink, ContextNote } = __clientUse('primitives');
 const { ComparePanel, FitPanel, AnalysisNotePanel } = __clientUse('panels');
 const { Setup, Options } = __clientUse('setup');
-const { TargetTable, TargetDetail } = __clientUse('results');
+const { TargetTable, TargetDetail, TrustPanel } = __clientUse('results');
 const { MIN_SPEED_POOL_FALLBACK } = __clientUse('constants');
 
 __clientDef('page', () => {
@@ -253,7 +253,7 @@ __clientDef('page', () => {
         return h('div', { key: row.id, className: `dmb-history-row${run?.id === row.id ? ' dmb-cur' : ''}` },
           h('div', { className: 'dmb-history-main' },
             h('div', { className: 'dmb-history-title' }, count ? `${row.targets.map((x) => x.label).slice(0, 2).join('、')}${count > 2 ? ` …+${count - 2}` : ''}` : row.id),
-            h('div', { className: 'dmb-history-meta' }, `${fmtTime(row.createdAt)} · ${t(`status_${row.status}`)} · ${row.counts?.calls ?? 0} calls · ${row.id}`)),
+            h('div', { className: 'dmb-history-meta' }, `${fmtTime(row.createdAt)} · ${t(`status_${row.status}`)}${row.trust ? ` · ${t(`trustShort_${row.trust.state}`)}` : ''} · ${row.counts?.calls ?? 0} calls · ${row.id}`)),
           h('div', { className: 'dmb-bar' },
             h('button', { type: 'button', className: 'dmb-sm', onClick: () => loadRun(row.id) }, t('historyLoad')),
             row.status !== 'running' ? h(React.Fragment, null,
@@ -291,8 +291,9 @@ __clientDef('page', () => {
               h('span', null, t('liveUsage', { calls: run.counts?.calls ?? 0, tokens: (run.counts?.tokensIn ?? 0) + (run.counts?.cacheReadTokens ?? 0) + (run.counts?.tokensOut ?? 0) })),
               run.counts?.cacheReadTokens || run.counts?.cacheWriteTokens ? h('span', null, `cache read ${run.counts.cacheReadTokens ?? 0} / write ${run.counts.cacheWriteTokens ?? 0}`) : null,
               h('span', null, t('elapsed', { sec: elapsed })))) : null,
+          // P0-4：结果页第一屏直接回答“这次能不能信”；invalid/diagnostic/incomplete 由 TrustPanel 遮罩分数并给出原因/下一步。
+          h(TrustPanel, { t, run }),
           run.issues?.length ? h('div', { className: 'dmb-notice dmb-warn' }, run.issues.join(' · ')) : null,
-          run.invalidReason ? h('div', { className: 'dmb-notice dmb-err', role: 'alert' }, t('invalidReason', { reason: run.invalidReason })) : null,
           run.failureSummary ? h('div', { className: `dmb-notice${run.failureSummary.invalid ? ' dmb-warn' : ''}`, role: 'status' },
             t('failureSummary', {
               infra: run.failureSummary.byClass?.infra ?? 0,
@@ -305,9 +306,8 @@ __clientDef('page', () => {
             })) : null,
           run.resumeOf ? h('div', { className: 'dmb-notice', role: 'status' },
             t('resumeInfo', { base: run.resumeOf, reused: run.reusedProbes ?? 0, retry: run.retryAttempts ?? 0, new: run.newProbes ?? 0 })) : null,
-          (run.retryOf && !run.resumeOf) ? h('div', { className: 'dmb-notice', role: 'status' }, t('diagnosticInfo')) : null,
           // 漂移提示条：同模型与上一次同口径运行相比，能力分变化超过阈值（5 分）时提醒“可能在后台更新”。
-          (run.targets ?? []).filter((x) => x.drift?.suspect).map((x) => h('div', { key: `drift:${x.key}`, className: 'dmb-notice dmb-warn', role: 'status' },
+          (run.trust?.usable === false ? [] : (run.targets ?? [])).filter((x) => x.drift?.suspect).map((x) => h('div', { key: `drift:${x.key}`, className: 'dmb-notice dmb-warn', role: 'status' },
             `${x.label} · ${t('driftWarn')} · ${t('driftDetail', { previous: fmtScore(x.drift.previous), current: fmtScore(x.axes?.capability), delta: `${x.drift.delta > 0 ? '+' : ''}${x.drift.delta}`, threshold: x.drift.threshold })}`)),
           // 运行级非预期截断提示：统计排除按设计触发 max-tokens 的稳定性 truncate 探针。
           run.summary?.truncation?.truncated ? h('div', { className: 'dmb-notice dmb-warn', role: 'status' },
@@ -330,9 +330,9 @@ __clientDef('page', () => {
               ? h('button', { type: 'button', disabled: starting, onClick: retryFailed }, starting ? t('retryingFailed') : t('retryFailed')) : null),
           startError ? h('div', { className: 'dmb-notice dmb-err', role: 'alert' }, startError) : null),
         current ? h(TargetDetail, { key: current.key, t, target: current, run, onClose: () => setSelectedKey(null) }) : null,
-        (run.targets?.length ?? 0) > 1 ? h(ComparePanel, { t, run }) : null,
-        h(FitPanel, { t, run }),
-        h(AnalysisNotePanel, { t, run }));
+        run.trust?.usable === false ? null : ((run.targets?.length ?? 0) > 1 ? h(ComparePanel, { t, run }) : null),
+        run.trust?.usable === false ? null : h(FitPanel, { t, run }),
+        run.trust?.usable === false ? null : h(AnalysisNotePanel, { t, run }));
     } else {
       body = h(React.Fragment, null,
         options ? h(Setup, { t, catalog, catalogError, selected, setSelected, options, setOption, suites, toggleSuite, busy: starting || running, starting, start, refreshCatalog: loadCatalog, loadingCatalog }) : null,

@@ -2,6 +2,15 @@
 
 针对评审意见做的修复与收紧，原有前后端功能保持不变。当前口径版本（2026-12-23 P2 收尾）：`perfProfile = 2026-12-v3`（v3 起 prefill 新增中文 ZH 档、prefill 与暗号文档同源；v2 历史自动排除出速度池）、`capabilityProfile = 2026-12-cap-v6`、`scoreProfile = 2026-12-score-v3`。
 
+## 第二十四轮：P0-4 结果页直接告诉用户“这次能不能信”（2026-12-24）
+
+- **新增 `lib/trust.js`**：`assessTrust(run)` 生成 `run.trust`（五态 `trusted/partial/invalid/diagnostic/incomplete`、`usable`、`diagnostic`、`provenance`、结构化 `reasons[]`、`basis{axes,missing,complete,hasOverall,...}`、`failureSummary`、`invalidReason?`）。invalid 优先于 diagnostic/incomplete；纯 `model` 失败不降低可信度；旧记录（无 failureSummary）按当前分类器从 probes 只读重算；旧 status=done+grade=D 的掉线 run 会被判 invalid 而非可信。
+- **partial 原因**：`partial-axes`（明确列出缺失维度，单目标默认 run 缺 speed；只跑 stability 缺 capability+speed）、`budget-truncated`（低于阈值）、`non-model-failures`（低于阈值）、`partial-targets`、`no-grade`（如只跑 security）、`grade-pending`、`exploratory`。`trusted` 仅在 done + 三维完整 + 无运行期/预算失败时成立。
+- **UI TrustPanel（`client/src/60-results.js`）**：结果页顶部置顶展示五态标题、每条原因的可读文案、动作提示（invalid：检查网关/模型/配置后继续评测；diagnostic：回到原始运行；incomplete：可继续补跑）。`run.trust.usable === false` 时遮罩结果表等级/综合/能力/Hard/速度/稳定性列，详情头部综合/等级、概览能力/Hard/稳定性/安全分、能力分组/难度、profiles/speedRatio/置信行隐藏；隐藏漂移、比较、适配、分析派生面板（原始探针仍可展开）。invalid/diagnostic/incomplete 不再显示旧 D/0 分；partial 保留分数但列出保留项；`diagnosticInfo` 由 TrustPanel 统一承担。
+- **旧记录与摘要**：`toSummary` 带 `trust`，`upgradeIndex` 对缺 trust 的索引行从完整 run 重算回填（只读，不改原 run 文件）；`publicRun` 对未落盘旧记录现场计算；历史列表 meta 追加 `trustShort_*`（可信/有保留/不可信/诊断/未完成）；`model_bench` 输出带 `trust` 对象与“可信度”文本行；locale 新增 trustTitle/trustShort/trustAction/trustReason 全量中英文键。
+- **测试**：新增 `test/trust.test.mjs`（8 项）：trusted+模型失败、no-grade partial；speed 缺失 partial-axes；budget/低阈值错误/partial 目标/grade pending/no-grade/exploratory → partial；invalid 的 infra/config/budget/unknown/mixed/熔断/覆盖率及 cause 计数；旧记录从 probes 重算（旧 D → invalid，旧诊断 → diagnostic）；diagnostic/incomplete 与 invalid 优先级；publicRun/RunStore 摘要 + 旧索引升级；runner 完成写入 run.trust（stability-only run 为 partial 但 usable）。`node scripts/verify.mjs` 通过：语法、client build check（113634 bytes）、ESLint、tsc、node --test **155 项全过**。
+- **文档**：新增 [docs/RESULT_TRUST.md](docs/RESULT_TRUST.md)，更新 README、BENCHMARK_CARD、METHODOLOGY、schema。
+
 ## 第二十三轮：P0-3 输出预算与截断语义（2026-12-24）
 
 - **预算修复**：`lib/budget.js` 新增 `securityOutputTokens` / `agentOutputTokens` / `stopOutputTokens` / `loadOutputTokens`。声明思考档时安全题默认 2048（`securityMaxTokens`，缺省跟随 `capabilityMaxTokens`）、Agent 每轮默认 2048（`agentMaxTokens`）、稳定性 stop 跟随 `capabilityMaxTokens`、load 按 effort 1024/1536；未声明思考档沿用原 200–320 / 256 / 64 / 8。`resolveOptions`/`DEFAULT_OPTIONS` 新增 `securityMaxTokens`、`agentMaxTokens`（256–16384，缺省跟随 capabilityMaxTokens；显式覆盖对非思考模型也生效）；`/settings` 保存、页面参数区、`model_bench` 工具参数、`/plan` 的 token 估算同步更新。
